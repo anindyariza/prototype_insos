@@ -947,6 +947,16 @@ table.rekap td { border-bottom: 1px solid var(--rule-soft); }
 /* Header has no decorative half-band */
 .flag-band { display: none !important; }
 
+/* Full-viewport section rhythm */
+html { scroll-snap-type: y proximity; }
+@media (min-width: 1024px) {
+  .hero { min-height: calc(100vh - 64px); display: flex; align-items: center; scroll-snap-align: start; }
+  .hero-inner { width: 100%; min-height: 520px; }
+  .section { min-height: 100vh; display: flex; align-items: center; scroll-snap-align: start; }
+  .section > .wrap { width: 100%; }
+  .profile-grid { min-height: 72vh; align-items: stretch; }
+}
+
 /* Cross-device access repair: safe viewport, wrap-free header, and scroll-safe data */
 html, body, #app, .app-root { max-width: 100%; }
 body { overflow-x: hidden; }
