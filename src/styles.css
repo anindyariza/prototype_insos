@@ -841,6 +841,13 @@ table.rekap td.name { font-weight: 700; color: var(--brand-deep); }
 
 
 
+/* Compact public hero: fit real content, keep visual density useful */
+.school-photo { max-height: 430px; }
+.school-photo img { height: 390px; }
+.hero-inner { gap: 28px; }
+.hero-title { font-size: clamp(2.35rem, 5vw, 4.1rem); }
+.hero-address { max-width: 620px; }
+
 /* School identity redesign: no status chrome in header, no IoT hero, real school photo */
 .app-root, .workspace, .workspace-body { background: var(--paper); }
 .wrap { max-width: 1160px; }
@@ -939,8 +946,10 @@ table.rekap td { border-bottom: 1px solid var(--rule-soft); }
   .login-aside h1 { font-size: 2.45rem; }
 }
 @media (min-width: 1024px) {
-  .hero-inner { grid-template-columns: minmax(0, 1.25fr) minmax(360px, .75fr); }
+  .hero-inner { grid-template-columns: minmax(0, 1.18fr) minmax(410px, .82fr); }
+  .hero { border-bottom: 5px solid var(--accent); }
   .profile-grid { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr); }
+  .section { padding: 30px 0; }
   .mobile-nav { display: none; }
 }
 
@@ -948,11 +957,11 @@ table.rekap td { border-bottom: 1px solid var(--rule-soft); }
 .flag-band { display: none !important; }
 
 /* Full-viewport section rhythm */
-html { scroll-snap-type: y proximity; }
+html { scroll-snap-type: none; }
 @media (min-width: 1024px) {
-  .hero { min-height: calc(100vh - 64px); display: flex; align-items: center; scroll-snap-align: start; }
-  .hero-inner { width: 100%; min-height: 520px; }
-  .section { min-height: 100vh; display: flex; align-items: center; scroll-snap-align: start; }
+  .hero { min-height: 610px; display: flex; align-items: center; }
+  .hero-inner { width: 100%; min-height: 510px; }
+  .section { min-height: auto; display: block; }
   .section > .wrap { width: 100%; }
   .profile-grid { min-height: 72vh; align-items: stretch; }
 }
