@@ -1,0 +1,25 @@
+{
+  "name": "sdn033-absensi-iot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Prototipe portal sekolah dan absensi IoT RFID SD Negeri 033 Balikpapan Utara (React + Node)",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"node server/index.js\" \"vite --host 127.0.0.1\"",
+    "dev:api": "node server/index.js",
+    "dev:web": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "reset-data": "node server/reset-data.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "htm": "^3.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "vite": "^6.0.11"
+  }
+}
