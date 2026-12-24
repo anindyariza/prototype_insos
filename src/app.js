@@ -419,7 +419,17 @@ import {
               <p className="contact-note">Sumber profil dan statistik: <a className="contact-link" href=${SCHOOL.sourceUrl} target="_blank" rel="noopener noreferrer">${SCHOOL.sourceName}</a> (semester ${SCHOOL.semester}).</p>
             </div>
           </div>
-        </div></div></section></${React.Fragment}>`;
+        </div></div></section>
+
+        <section className="section documentation-section" aria-labelledby="dokumentasi-heading"><div className="wrap">
+          <div className="section-head"><h2 id="dokumentasi-heading">Dokumentasi Sekolah</h2><p>Foto profil resmi SD Negeri 033 Balikpapan Utara</p></div>
+          <div className="documentation-grid">
+            <figure><img src="/assets/sdn033-dokumentasi-3.jpg" alt="Dokumentasi resmi sarana SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 1</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-4.jpg" alt="Dokumentasi resmi lingkungan SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 2</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-5.jpg" alt="Dokumentasi resmi fasilitas SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 3</figcaption></figure>
+          </div>
+          <p className="source-note">Sumber foto: profil sekolah resmi Kemendikdasmen, NPSN ${SCHOOL.npsn}. Tidak menampilkan foto kegiatan yang kebenaran konteksnya belum diverifikasi.</p>
+        </div></section></${React.Fragment}>`;
       }
 
       function LoginView({ s, patch, onSubmitLogin }) {

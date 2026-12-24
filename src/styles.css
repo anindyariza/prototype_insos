@@ -848,6 +848,30 @@ table.rekap td.name { font-weight: 700; color: var(--brand-deep); }
 .hero-title { font-size: clamp(2.35rem, 5vw, 4.1rem); }
 .hero-address { max-width: 620px; }
 
+/* Real-school identity: masthead, documentary images, and one red editorial rule */
+.hero { border-top: 6px solid var(--ink); }
+.hero-inner { position: relative; }
+.hero-inner::before { display: none; content: none; }
+.hero-inner > div:first-child { padding-top: 0; }
+.school-visual { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.school-photo-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.school-photo-detail figure { margin: 0; min-width: 0; border: 1px solid var(--rule); background: var(--surface); }
+.school-photo-detail img { display: block; width: 100%; height: 118px; object-fit: cover; }
+.school-photo-detail figcaption { padding: 6px 8px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--rule); }
+.school-photo-main { max-height: 330px; }
+.school-photo-main img { height: 290px; }
+
+/* Editorial identity pass */
+.hero { border-top: 5px solid var(--ink); }
+.hero-inner { border-bottom: 1px solid var(--rule); }
+.hero-title { text-wrap: balance; }
+.hero-meta-row { display: grid; grid-template-columns: repeat(2, max-content); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 8px 0; }
+.hero-actions .btn { min-height: 46px; }
+.school-photo { border: 1px solid var(--rule); box-shadow: 12px 12px 0 var(--surface-subtle); }
+.section-head h2 { font-size: 20px; }
+.ledger { border-radius: 4px; }
+.documentation-grid figure { border-radius: 4px; }
+
 /* School identity redesign: no status chrome in header, no IoT hero, real school photo */
 .app-root, .workspace, .workspace-body { background: var(--paper); }
 .wrap { max-width: 1160px; }
@@ -863,8 +887,8 @@ table.rekap td.name { font-weight: 700; color: var(--brand-deep); }
 
 /* Public page: one large identity line, then a compact official data section */
 .hero { background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--rule); }
-.hero-inner { padding: 48px 0 36px; }
-.hero-title { max-width: 820px; color: var(--brand-deep); font-size: clamp(2.2rem, 5.8vw, 4.1rem); line-height: 1.02; letter-spacing: -0.045em; }
+.hero-inner { padding: 34px 0 32px; }
+.hero-title { max-width: 720px; color: var(--brand-deep); font-size: clamp(2.2rem, 5.8vw, 4.1rem); line-height: 1.02; letter-spacing: -0.045em; }
 .hero-address { color: var(--body); }
 .hero-meta-row { color: var(--muted); }
 .hero-slogan { color: var(--brand-deep); font-size: 18px; }
@@ -875,7 +899,7 @@ table.rekap td.name { font-weight: 700; color: var(--brand-deep); }
 .gb-head, .gb-foot { border-color: rgba(255,255,255,.16); }
 .status-pill { border-radius: 999px; }
 
-.section { padding: 38px 0; }
+.section { padding: 28px 0; }
 .section-head { border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
 .ledger { border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
 .ledger-cell { border-bottom: 1px solid var(--rule); }
@@ -931,7 +955,7 @@ table.rekap td { border-bottom: 1px solid var(--rule-soft); }
 /* Mobile: prefer one column and one clear next action */
 @media (max-width: 479px) {
   .hero-inner { padding: 28px 0 24px; }
-  .hero-title { font-size: 2.15rem; }
+  .hero-title { font-size: 2.1rem; }
   .school-photo { min-height: 220px; }
   .school-photo img { height: 220px; }
   .ledger { grid-template-columns: 1fr 1fr; }
@@ -946,8 +970,11 @@ table.rekap td { border-bottom: 1px solid var(--rule-soft); }
   .login-aside h1 { font-size: 2.45rem; }
 }
 @media (min-width: 1024px) {
-  .hero-inner { grid-template-columns: minmax(0, 1.18fr) minmax(410px, .82fr); }
-  .hero { border-bottom: 5px solid var(--accent); }
+  .hero-inner { grid-template-columns: minmax(0, 1.08fr) minmax(420px, .92fr); align-items: center; }
+  .hero { border-bottom: 1px solid var(--rule); }
+  .school-visual { grid-template-columns: 1.25fr .75fr; align-items: stretch; }
+  .school-photo-detail { grid-template-columns: 1fr; }
+  .school-photo-detail img { height: 140px; }
   .profile-grid { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr); }
   .section { padding: 30px 0; }
   .mobile-nav { display: none; }
@@ -965,6 +992,12 @@ html { scroll-snap-type: none; }
   .section > .wrap { width: 100%; }
   .profile-grid { min-height: 72vh; align-items: stretch; }
 }
+
+/* School documentation section */
+.documentation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.documentation-grid figure { margin: 0; min-width: 0; background: var(--surface); border: 1px solid var(--rule); }
+.documentation-grid img { display: block; width: 100%; height: 220px; object-fit: cover; }
+.documentation-grid figcaption { padding: 9px 10px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 12px; }
 
 /* Cross-device access repair: safe viewport, wrap-free header, and scroll-safe data */
 html, body, #app, .app-root { max-width: 100%; }
@@ -1063,6 +1096,12 @@ input, select, button { max-width: 100%; }
   .kpi-tile { min-width: 0; }
   .filters { grid-template-columns: 1fr; }
   .table-wrap { border-right: 0; border-left: 0; border-radius: 0; }
+}
+@media (max-width: 639px) {
+  .hero-meta-row { grid-template-columns: 1fr; }
+  .school-photo { box-shadow: none; }
+  .documentation-grid { grid-template-columns: 1fr; }
+  .documentation-grid img { height: 250px; }
 }
 @media (max-width: 359px) {
   .brand-sub { display: none; }
