@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prototipe portal sekolah dan simulator absensi digital RFID dengan pratinjau notifikasi WhatsApp untuk SD Negeri 033 Balikpapan Utara.">
+  <title>SDN 033 Balikpapan Utara | Prototipe Absensi IoT</title>
+  <style>
+    :root {
+      --navy: #123A5E;
+      --navy-deep: #0D2C47;
+      --navy-mid: #1B4C76;
+      --navy-soft: #EAF1F7;
+      --navy-line: #C8D9E7;
+      --ink: #193044;
+      --body: #32485C;
+      --muted: #3D4F60;
+      --paper: #F6F8FA;
+      --border: #D9E3EB;
+      --border-strong: #B9CAD8;
+      --accent: #B44A10;
+      --accent-hover: #9B3D0A;
+      --accent-active: #863307;
+      --ok-bg: #E5F4EB; --ok-text: #145B34; --ok-border: #A8D9BC; --ok-solid: #1E7A46;
+      --late-bg: #FEF2D6; --late-text: #7A4800; --late-border: #E8C77E; --late-solid: #C68600;
+      --info-bg: #E4EFFA; --info-text: #174B7E; --info-border: #A9C9E8; --info-solid: #1D5E9E;
+      --idle-bg: #EDF1F5; --idle-text: #3D4F60; --idle-border: #CBD5DE; --idle-solid: #6B7D8E;
+      --red: #C53030;
+      --radius: 8px;
+      --radius-sm: 6px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+    }
+    h1, h2, h3, p, ul, ol, fieldset, figure { margin: 0; }
+    ul, ol { padding: 0; }
+    fieldset { border: 0; padding: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button, a, select, input, label[for], .mode-label { cursor: pointer; }
+    button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
+    :is(button, a, select, input):focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    [data-dark-surface] :is(button, a):focus-visible { outline-color: #FFFFFF; }
+    a { color: inherit; }
+    svg { display: block; }
+    .ic-sm { width: 14px; height: 14px; }
+    .show-xs { display: none; }
+    @media (max-width: 639px) {
+      .hide-xs { display: none; }
+      .show-xs { display: inline; }
+    }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+    .skip-link {
+      position: absolute; left: 12px; top: -60px; z-index: 100;
+      background: var(--navy); color: #FFFFFF; padding: 11px 16px; border-radius: var(--radius-sm);
+      font-weight: 700; transition: top 0.15s ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    /* Header */
+    .site-header { background: #FFFFFF; border-bottom: 1px solid var(--border); }
+    .flag-band { height: 5px; background: linear-gradient(to right, var(--red) 0 50%, #FFFFFF 50% 100%); }
+    .header-inner { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; border-radius: var(--radius-sm); }
+    .brand-mark {
+      width: 44px; height: 44px; flex: 0 0 44px; border-radius: var(--radius-sm);
+      background: var(--navy); color: #FFFFFF; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; overflow: hidden;
+    }
+    .brand-flag { width: 100%; height: 4px; display: flex; flex: 0 0 4px; }
+    .brand-flag span:first-child { width: 50%; background: var(--red); }
+    .brand-flag span:last-child { width: 50%; background: #FFFFFF; }
+    .brand-mark svg { margin-top: 2px; }
+    .brand-name { display: block; font-size: 15px; font-weight: 800; color: var(--navy-deep); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+    .desktop-nav { display: none; align-items: stretch; height: 68px; gap: 4px; }
+    .nav-btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; min-height: 44px;
+      background: transparent; border: 0; border-bottom: 3px solid transparent;
+      font-size: 14px; font-weight: 600; color: var(--muted); transition: color 0.15s, background-color 0.15s;
+    }
+    .nav-btn:hover { color: var(--navy-deep); background: #F2F6F9; }
+    .nav-btn:active { background: var(--navy-soft); }
+    .nav-btn[aria-current="page"] { color: var(--navy-deep); border-bottom-color: var(--accent); }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .demo-chip { display: none; font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid var(--idle-border); border-radius: var(--radius-sm); padding: 5px 9px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 0 16px; border-radius: var(--radius-sm);
+      font-size: 14px; font-weight: 700; border: 1px solid transparent;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--navy); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--navy-deep); }
+    .btn-primary:active { background: #092139; }
+    .btn-accent { background: var(--accent); color: #FFFFFF; }
+    .btn-accent:hover { background: var(--accent-hover); }
+    .btn-accent:active { background: var(--accent-active); }
+    .btn-outline { background: #FFFFFF; color: var(--navy-deep); border-color: var(--border-strong); }
+    .btn-outline:hover { background: var(--navy-soft); }
+    .btn-outline:active { background: #D8E6F1; }
+    .btn-hero { border-color: #8FB7D6; background: transparent; color: #FFFFFF; font-weight: 600; }
+    .btn-hero:hover { background: var(--navy-mid); }
+    .btn-hero:active { background: #225884; }
+    .btn-sm { padding: 0 12px; font-size: 13px; }
+
+    /* Main and footer */
+    main { flex: 1; padding-bottom: 84px; }
+    .site-footer { background: #FFFFFF; border-top: 1px solid var(--border); padding-bottom: 76px; }
+    .footer-inner { padding: 24px 0; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--muted); }
+    .mobile-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; background: #FFFFFF;
+      border-top: 1px solid var(--navy-line); padding-bottom: env(safe-area-inset-bottom);
+    }
+    .mobile-nav-grid { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .mobile-nav-btn {
+      min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; background: #FFFFFF; border: 0; border-top: 3px solid transparent;
+      font-size: 12px; font-weight: 600; color: var(--muted);
+    }
+    .mobile-nav-btn:hover { background: #F2F6F9; }
+    .mobile-nav-btn:active { background: var(--navy-soft); }
+    .mobile-nav-btn[aria-current="page"] { color: var(--navy-deep); border-top-color: var(--accent); background: var(--navy-soft); }
+
+    /* Hero */
+    .hero { background: var(--navy); color: #FFFFFF; }
+    .hero-grid { padding: 40px 0; display: grid; gap: 32px; align-items: center; }
+    .hero-title { font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+    .hero-address { margin-top: 16px; font-size: 14px; line-height: 1.65; color: #D6E5F2; max-width: 580px; }
+    .hero-slogan { margin-top: 20px; font-size: 17px; font-weight: 700; max-width: 580px; }
+    .hero-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .device-status { background: var(--navy-mid); border: 1px solid #3B75A4; border-radius: var(--radius); padding: 20px; }
+    .ds-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #3B75A4; }
+    .ds-title { display: flex; align-items: center; gap: 10px; }
+    .ds-title strong { display: block; font-size: 14px; }
+    .ds-title span { display: block; font-size: 12px; color: #CBE0F0; }
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: var(--radius-sm); background: var(--ok-bg); color: var(--ok-text); white-space: nowrap; }
+    .status-pill .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--ok-solid); }
+    .ds-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .ds-label { font-size: 12px; color: #CBE0F0; }
+    .ds-value { margin-top: 4px; font-size: 30px; font-weight: 800; line-height: 1.1; }
+    .ds-note { margin-top: 4px; font-size: 12px; color: #CBE0F0; }
+    .ds-last-name { margin-top: 8px; font-size: 14px; font-weight: 700; line-height: 1.35; }
+    .ds-last-time { margin-top: 4px; font-size: 12px; color: #CBE0F0; }
+    .mini-tag { display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+    .mini-tag.hadir { background: var(--ok-bg); color: var(--ok-text); }
+    .mini-tag.terlambat { background: var(--late-bg); color: var(--late-text); }
+    .ds-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid #3B75A4; font-size: 12px; color: #CBE0F0; }
+
+    /* Sections and panels */
+    .section { padding: 40px 0; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+    .section-head h2, .panel h2 { font-size: 18px; font-weight: 800; color: var(--navy-deep); }
+    .section-head p, .panel-sub { font-size: 12px; color: var(--muted); }
+    .panel { background: #FFFFFF; border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; min-width: 0; }
+    .panel-pad-lg { padding: 24px; }
+    .panel h3 { font-size: 14px; font-weight: 700; color: var(--navy-deep); }
+    .page-head { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+    .page-head h1 { font-size: clamp(1.5rem, 3vw, 1.9rem); font-weight: 800; color: var(--navy-deep); letter-spacing: -0.01em; }
+    .page-head p { margin-top: 4px; font-size: 14px; color: var(--muted); }
+
+    /* Stat strip */
+    .stat-strip { display: grid; grid-template-columns: repeat(2, 1fr); background: #FFFFFF; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .stat-item { padding: 20px; border-bottom: 1px solid #E3EAF0; }
+    .stat-item:nth-child(odd) { border-right: 0; }
+    .stat-kicker { display: flex; align-items: center; gap: 8px; color: var(--info-solid); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .stat-num { margin-top: 8px; font-size: 28px; font-weight: 800; color: var(--navy-deep); line-height: 1; }
+    .stat-note { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+    /* Profile */
+    .profile-grid { display: grid; gap: 24px; padding-bottom: 48px; }
+    .profile-copy { margin-top: 12px; font-size: 14px; line-height: 1.7; color: var(--body); }
+    .feature-list { list-style: none; margin-top: 12px; display: grid; gap: 10px; font-size: 14px; color: var(--body); }
+    .feature-list li { display: flex; align-items: flex-start; gap: 10px; }
+    .feature-list svg { margin-top: 3px; flex: 0 0 auto; color: var(--accent); }
+    .note-box { margin-top: 10px; font-size: 12px; color: var(--muted); background: #F2F6F9; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; }
+    .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .contact-line { margin-top: 12px; display: flex; align-items: flex-start; gap: 12px; font-size: 14px; color: var(--body); }
+    .contact-line svg { margin-top: 3px; flex: 0 0 auto; color: var(--accent); }
+    .contact-note { margin-top: 12px; font-size: 12px; color: var(--muted); }
+
+    /* Dashboard summary */
+    .dash { padding: 32px 0 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 16px; }
+    .summary-btn {
+      min-height: 92px; padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: #FFFFFF; text-align: left; transition: background-color 0.15s, border-color 0.15s;
+    }
+    .summary-btn:hover { background: #F7FAFC; }
+    .summary-btn:active { background: var(--navy-soft); }
+    .summary-btn[aria-pressed="true"] { border-color: var(--navy); background: var(--navy-soft); box-shadow: inset 0 0 0 2px var(--navy); }
+    .summary-sq { display: block; width: 10px; height: 10px; border-radius: 2px; }
+    .summary-num { margin-top: 8px; font-size: 24px; font-weight: 800; color: var(--navy-deep); line-height: 1; }
+    .summary-label { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.35; }
+
+    /* Charts */
+    .charts-grid { display: grid; gap: 28px; align-items: center; }
+    .donut-row { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+    .legend { list-style: none; flex: 1 1 180px; display: grid; gap: 10px; }
+    .legend li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--body); }
+    .legend-name { display: inline-flex; align-items: center; gap: 8px; }
+    .legend-sq { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 12px; }
+    .legend-val { font-weight: 700; color: var(--navy-deep); }
+    .bars { margin-top: 20px; display: grid; gap: 14px; }
+    .bar-row { display: grid; grid-template-columns: 3fr 6fr 3fr; gap: 12px; align-items: center; }
+    .bar-name { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
+    .bar-track { height: 12px; background: #EDF1F5; border-radius: 2px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--info-solid); transition: width 0.3s ease; }
+    .bar-val { text-align: right; font-size: 13px; font-weight: 600; color: var(--body); }
+
+    /* Filters and table */
+    .filters { margin-top: 16px; display: grid; gap: 12px; align-items: end; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--navy-deep); margin-bottom: 5px; }
+    .input, .select {
+      width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm); background: #FFFFFF; font-size: 14px; color: var(--ink);
+    }
+    .input::placeholder { color: #526476; }
+    .search-wrap { position: relative; }
+    .search-wrap svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .search-wrap .input { padding-left: 38px; }
+    .filter-hint { font-size: 12px; color: var(--muted); padding-bottom: 12px; }
+    .table-wrap { margin-top: 20px; max-width: 100%; overflow-x: auto; }
+    table.rekap { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; min-width: 820px; }
+    table.rekap th { padding: 12px; background: #F2F6F9; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
+    table.rekap td { padding: 12px; border-bottom: 1px solid #E7EDF2; color: var(--body); vertical-align: middle; }
+    table.rekap tbody tr:hover { background: #F8FAFC; }
+    table.rekap td.name { font-weight: 600; color: var(--navy-deep); }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .badge .sq { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 8px; }
+    .badge-hadir { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+    .badge-hadir .sq { background: var(--ok-solid); }
+    .badge-terlambat { background: var(--late-bg); color: var(--late-text); border-color: var(--late-border); }
+    .badge-terlambat .sq { background: var(--late-solid); }
+    .badge-izin { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+    .badge-izin .sq { background: var(--info-solid); }
+    .badge-belum { background: var(--idle-bg); color: var(--idle-text); border-color: var(--idle-border); }
+    .badge-belum .sq { background: var(--idle-solid); }
+    .wa-ok { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ok-text); white-space: nowrap; }
+    .wa-wait { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+    .mobile-list { list-style: none; margin-top: 20px; border-top: 1px solid var(--border); }
+    .mobile-list li { padding: 16px 0; border-bottom: 1px solid #E3EAF0; }
+    .mobile-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .mobile-name { font-size: 14px; font-weight: 700; color: var(--navy-deep); }
+    .mobile-meta { margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .mobile-row-bottom { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--body); }
+    .empty-state { margin-top: 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 32px 20px; text-align: center; }
+    .empty-state svg { margin: 0 auto; color: var(--muted); }
+    .empty-state strong { display: block; margin-top: 12px; font-size: 14px; color: var(--navy-deep); }
+    .empty-state p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+    /* Simulator */
+    .sim-grid { display: grid; gap: 24px; align-items: start; }
+    .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .device-housing { margin-top: 16px; background: var(--navy-deep); border-radius: var(--radius); padding: 16px; color: #FFFFFF; box-shadow: 0 12px 28px rgba(13, 44, 71, 0.18); }
+    .device-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .device-brand { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #FFFFFF; }
+    .led-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; }
+    .lamp { display: inline-flex; align-items: center; gap: 6px; color: #9BB8D0; }
+    .lamp-dot { width: 10px; height: 10px; border-radius: 50%; transition: background-color 0.18s, box-shadow 0.18s; }
+    .lamp-standby { background: #3A5A75; }
+    .lamp-green-off { background: #22563D; }
+    .lamp-amber-off { background: #6B5422; }
+    .lamp-standby-on { background: #8FA8BF; box-shadow: 0 0 0 4px rgba(143, 168, 191, 0.25); }
+    .lamp-green-on { background: #22C55E; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.28); }
+    .lamp-amber-on { background: #F5B301; box-shadow: 0 0 0 4px rgba(245, 179, 1, 0.28); }
+    .lamp.on { color: #FFFFFF; font-weight: 700; }
+    .lcd { margin-top: 16px; min-height: 104px; background: #091C2D; border: 1px solid #2B587C; border-radius: var(--radius-sm); padding: 16px; color: #EAF4FF; }
+    .lcd-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .lcd-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9EC4E2; }
+    .lcd-time { font-size: 14px; font-weight: 700; }
+    .lcd-name { margin-top: 6px; font-size: 18px; font-weight: 800; line-height: 1.3; }
+    .lcd-bottom { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #CBE0F0; }
+    .lcd-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; color: #FFFFFF; }
+    .lcd-tag.hadir { background: var(--ok-text); }
+    .lcd-tag.terlambat { background: var(--late-text); }
+    .lcd-idle { min-height: 72px; display: flex; flex-direction: column; justify-content: center; }
+    .lcd-idle strong { font-size: 14px; }
+    .lcd-idle span { margin-top: 4px; font-size: 12px; color: #9EC4E2; }
+    .tap-pad { margin-top: 16px; border: 1px dashed #6FA5CE; border-radius: var(--radius-sm); background: #164066; color: #D6E9F8; padding: 16px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 12px; font-weight: 700; }
+    .device-foot { margin-top: 12px; font-size: 12px; color: #CBE0F0; }
+    .tap-flash { animation: tapFlash 0.45s ease-out; }
+    @keyframes tapFlash {
+      0% { transform: scale(0.97); opacity: 0.72; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .mode-grid { margin-top: 16px; display: grid; gap: 12px; }
+    .mode-label { display: flex; align-items: flex-start; gap: 12px; min-height: 60px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .mode-label:hover { background: #F7FAFC; }
+    .mode-label.selected { border-color: var(--navy); background: var(--navy-soft); box-shadow: inset 0 0 0 2px var(--navy); }
+    .mode-label input { margin-top: 3px; width: 16px; height: 16px; flex: 0 0 16px; accent-color: var(--navy); }
+    .mode-title { display: block; font-size: 14px; font-weight: 700; color: var(--navy-deep); }
+    .mode-desc { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .cards-grid { margin-top: 16px; display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .id-card { min-height: 132px; padding: 16px; border: 1px solid var(--navy-line); border-radius: var(--radius-sm); background: #F8FAFC; text-align: left; display: flex; flex-direction: column; justify-content: space-between; transition: background-color 0.15s, border-color 0.15s; }
+    .id-card:hover { background: var(--navy-soft); border-color: var(--navy); }
+    .id-card:active { background: #D8E6F1; }
+    .id-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; font-weight: 800; color: var(--navy-deep); }
+    .id-card-top svg { color: var(--info-solid); flex: 0 0 auto; }
+    .id-name { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--navy-deep); line-height: 1.35; }
+    .id-sub { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .id-card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .id-uid { font-size: 11px; color: var(--body); }
+    .id-tap { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--accent); }
+    .wa-panel { background: #FFFFFF; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .wa-head { background: #075E54; color: #FFFFFF; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+    .wa-head strong { display: block; font-size: 14px; }
+    .wa-head span { display: block; font-size: 11px; color: #C7E7E1; }
+    .wa-body { background: #ECE5DD; padding: 16px; min-height: 300px; max-height: 520px; overflow-y: auto; }
+    .wa-empty { min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 16px; }
+    .wa-empty svg { color: #4B6359; }
+    .wa-empty strong { display: block; margin-top: 12px; font-size: 14px; color: var(--ink); }
+    .wa-empty p { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+    .wa-messages { display: grid; gap: 16px; }
+    .wa-msg { display: flex; justify-content: flex-end; }
+    .wa-msg-inner { max-width: 92%; }
+    .wa-recipient { font-size: 11px; font-weight: 600; color: var(--muted); text-align: right; margin-bottom: 4px; }
+    .wa-bubble { position: relative; background: #D9FDD3; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12px; line-height: 1.65; color: var(--ink); white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.10); }
+    .wa-bubble::before { content: ""; position: absolute; top: 0; right: -7px; border-width: 0 0 10px 8px; border-style: solid; border-color: transparent transparent transparent #D9FDD3; }
+    .wa-time { margin-top: 4px; text-align: right; font-size: 10px; color: var(--muted); display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+    .wa-time span { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; color: var(--ok-text); }
+    .log-list { list-style: none; margin-top: 16px; border-top: 1px solid #E3EAF0; }
+    .log-item { padding: 12px 0; border-bottom: 1px solid #E3EAF0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .log-name { font-size: 14px; font-weight: 700; color: var(--navy-deep); }
+    .log-meta { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .log-right { text-align: right; flex: 0 0 auto; }
+    .log-time { margin-top: 6px; font-size: 12px; color: var(--body); }
+
+    /* Login */
+    .login-shell { min-height: 100vh; display: flex; flex-direction: column; }
+    .login-main { flex: 1; display: grid; }
+    .login-aside { background: var(--navy); color: #FFFFFF; padding: 32px 0; }
+    .login-aside h1 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 800; line-height: 1.2; }
+    .login-aside p { margin-top: 12px; font-size: 14px; color: #D6E5F2; line-height: 1.65; }
+    .role-brief { list-style: none; margin-top: 24px; display: grid; gap: 12px; }
+    .role-brief li { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #EAF4FF; line-height: 1.55; }
+    .role-brief svg { flex: 0 0 auto; margin-top: 2px; color: #9EC4E2; }
+    .role-brief strong { color: #FFFFFF; }
+    .login-card-wrap { background: var(--paper); padding: 32px 0 48px; display: flex; align-items: center; }
+    .login-card { background: #FFFFFF; border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; width: 100%; }
+    .login-card h2 { font-size: 20px; font-weight: 800; color: var(--navy-deep); }
+    .login-card > p { margin-top: 6px; font-size: 13px; color: var(--muted); }
+    .role-grid { margin-top: 20px; display: grid; gap: 10px; }
+    .role-option { display: flex; align-items: flex-start; gap: 12px; min-height: 60px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .role-option:hover { background: #F7FAFC; }
+    .role-option.selected { border-color: var(--navy); background: var(--navy-soft); box-shadow: inset 0 0 0 2px var(--navy); }
+    .role-option input { margin-top: 3px; width: 16px; height: 16px; flex: 0 0 16px; accent-color: var(--navy); }
+    .role-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--navy-deep); }
+    .role-name svg { color: var(--info-solid); flex: 0 0 auto; }
+    .role-desc { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .role-cred { display: block; margin-top: 4px; font-size: 11px; color: var(--info-text); }
+    .login-form { margin-top: 20px; display: grid; gap: 14px; }
+    .login-error { border: 1px solid #E3B3B3; background: #FEF2F2; color: #9B1C1C; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; font-weight: 600; }
+    .login-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 2px; }
+    .login-hint { font-size: 12px; color: var(--muted); line-height: 1.55; }
+    .login-shell .site-footer { padding-bottom: 0; }
+
+    /* Session header and role views */
+    .role-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--info-text); background: var(--info-bg); border: 1px solid var(--info-border); border-radius: var(--radius-sm); padding: 5px 10px; white-space: nowrap; }
+    .class-tabs { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .class-tab { min-height: 44px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: #FFFFFF; font-size: 13px; font-weight: 700; color: var(--navy-deep); }
+    .class-tab:hover { background: #F2F6F9; }
+    .class-tab[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #FFFFFF; }
+    .note-list { margin-top: 16px; display: grid; gap: 14px; }
+    .note-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; }
+    .note-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .note-name { font-size: 15px; font-weight: 700; color: var(--navy-deep); }
+    .note-meta { margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .note-facts { margin-top: 12px; display: grid; gap: 6px; font-size: 13px; color: var(--body); }
+    .note-letter { margin-top: 14px; border: 1px solid var(--navy-line); border-radius: var(--radius-sm); background: #F8FAFC; padding: 16px; font-size: 13px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
+    .note-letter-head { margin-bottom: 10px; font-size: 12px; font-weight: 700; color: var(--info-text); text-transform: uppercase; letter-spacing: 0.03em; }
+    .child-head { background: var(--navy); color: #FFFFFF; border-radius: var(--radius); padding: 24px; margin-top: 24px; }
+    .child-head p { margin-top: 6px; font-size: 13px; color: #D6E5F2; }
+    .child-head h1 { font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 800; margin-top: 8px; }
+    .child-status { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .child-value { font-size: 32px; font-weight: 800; line-height: 1; }
+    .child-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E7EDF2; font-size: 13px; color: var(--body); }
+    .child-bar-row:last-child { border-bottom: 0; }
+    .child-bar-val { font-weight: 800; color: var(--navy-deep); }
+
+    @media (min-width: 640px) {
+      .wrap { padding: 0 24px; }
+      .stat-strip { grid-template-columns: repeat(4, 1fr); }
+      .stat-item { border-bottom: 0; border-right: 1px solid #E3EAF0; }
+      .stat-item:last-child { border-right: 0; }
+      .summary-grid { grid-template-columns: repeat(3, 1fr); }
+      .filters { grid-template-columns: repeat(2, 1fr); }
+      .cards-grid { grid-template-columns: repeat(2, 1fr); }
+      .mode-grid { grid-template-columns: repeat(2, 1fr); }
+      .footer-inner { flex-direction: row; align-items: center; justify-content: space-between; }
+    }
+    @media (min-width: 768px) {
+      .login-main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+      .login-aside { padding: 64px 0; }
+      .login-card-wrap { padding: 48px 0; }
+      .login-card { padding: 32px; }
+      .desktop-nav { display: flex; }
+      .demo-chip { display: inline-block; }
+      main { padding-bottom: 0; }
+      .site-footer { padding-bottom: 0; }
+      .mobile-nav { display: none; }
+      .hero-grid { padding: 56px 0; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; }
+      .summary-grid { grid-template-columns: repeat(5, 1fr); }
+      .filters { grid-template-columns: 5fr 2fr 3fr 2fr; }
+      .mobile-list { display: none; }
+      .charts-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+      .charts-right { border-left: 1px solid #E3EAF0; padding-left: 32px; }
+      .page-head { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+    }
+    @media (min-width: 1024px) {
+      .wrap { padding: 0 32px; }
+      .profile-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; }
+      .sim-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; }
+      .cards-grid { grid-template-columns: repeat(3, 1fr); }
+      .donut-row { flex-wrap: nowrap; }
+    }
+    @media (min-width: 768px) and (max-width: 1120px) {
+      .nav-btn { padding: 0 10px; font-size: 13px; gap: 6px; }
+      .header-actions { gap: 6px; }
+      .header-actions .hide-xs { display: none; }
+      .header-actions [data-action="reset"] .show-xs { display: inline; }
+      .brand-sub { display: none; }
+      .btn-sm { padding: 0 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .tap-flash, .skip-link, .bar-fill, .btn, .nav-btn, .class-tab { animation: none; transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
+  <div id="app"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var SCHOOL = {
+        name: 'SD Negeri 033 Balikpapan Utara',
+        short: 'SDN 033 Balikpapan Utara',
+        address: 'Jl. Projakal Km 5,5 Komp. Graha Indah RT 06, Kec. Balikpapan Utara, Kota Balikpapan, Prov. Kalimantan Timur',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('SDN 033 Balikpapan Utara Jl. Projakal Km 5,5 Komp. Graha Indah RT 06 Balikpapan Utara')
+      };
+
+      var INITIAL_STUDENTS = [
+        { id: 1,  name: 'Aisyah Putri Ramadhani',   nisn: '0078123456', grade: 1, uid: 'E2:80:11:60', parent: 'Ibu Siti Rahmawati',     wa: '0812-3411-6021', time: '06:58', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 2,  name: 'Muhammad Rizky Pratama',    nisn: '0078123457', grade: 1, uid: 'E2:80:11:61', parent: 'Bapak Ahmad Fauzi',     wa: '0812-5520-1178', time: '07:06', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 3,  name: 'Nur Azzahra binti Hasan',   nisn: '0078123458', grade: 2, uid: 'E2:80:22:40', parent: 'Ibu Nurhayati',         wa: '0813-4412-9087', time: '07:24', status: 'terlambat', waStatus: 'terkirim' },
+        { id: 4,  name: 'Daffa Alfarizi',            nisn: '0078123459', grade: 2, uid: 'E2:80:22:41', parent: 'Bapak Hendra Wijaya',   wa: '0812-7781-3340', time: '06:52', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 5,  name: 'Keisha Nadia Salsabila',    nisn: '0078123460', grade: 2, uid: 'E2:80:22:42', parent: 'Ibu Dewi Lestari',      wa: '0812-9034-6621', time: null,   status: 'belum',     waStatus: 'menunggu' },
+        { id: 6,  name: 'Arka Mahendra Putra',       nisn: '0078123461', grade: 3, uid: 'E2:80:33:20', parent: 'Bapak Bayu Santoso',    wa: '0813-1122-7745', time: '07:32', status: 'terlambat', waStatus: 'terkirim' },
+        { id: 7,  name: 'Siti Aulia Rahma',          nisn: '0078123462', grade: 3, uid: 'E2:80:33:21', parent: 'Ibu Rina Marlina',      wa: '0812-6678-1123', time: '07:09', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 8,  name: 'Fathan Mubarak',            nisn: '0078123463', grade: 3, uid: 'E2:80:33:22', parent: 'Bapak Syahrul',         wa: '0812-8890-4456', time: null,   status: 'izin',      waStatus: 'terkirim',
+          note: { no: 'SIM-033/IZN/008', date: '24 Des 2026', from: 'Bapak Syahrul', reason: 'Demam dan istirahat di rumah',
+            text: 'Kepada Wali Kelas SD Negeri 033 Balikpapan Utara,\n\nDengan ini kami sampaikan bahwa siswa atas nama Fathan Mubarak (Kelas 3, NISN 0078123463) tidak dapat mengikuti kegiatan belajar di sekolah hari ini karena demam dan sedang istirahat di rumah.\n\nIsi surat ini merupakan contoh untuk prototipe presentasi, bukan dokumen resmi sekolah.\n\nHormat kami,\nBapak Syahrul' } },
+        { id: 9,  name: 'Zahra Kurniawati',          nisn: '0078123464', grade: 4, uid: 'E2:80:44:10', parent: 'Ibu Yulianti',          wa: '0812-2245-9980', time: '07:01', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 10, name: 'Bagas Dimas Saputra',       nisn: '0078123465', grade: 4, uid: 'E2:80:44:11', parent: 'Bapak Agus Setiawan',   wa: '0813-7789-0012', time: null,   status: 'belum',     waStatus: 'menunggu' },
+        { id: 11, name: 'Nabila Syahira',            nisn: '0078123466', grade: 4, uid: 'E2:80:44:12', parent: 'Ibu Mardiyah',          wa: '0812-4456-7789', time: '07:18', status: 'terlambat', waStatus: 'terkirim' },
+        { id: 12, name: 'Rafa Pratama Wijaya',       nisn: '0078123467', grade: 5, uid: 'E2:80:55:30', parent: 'Bapak Budi Hartono',    wa: '0812-9901-2233', time: '06:55', status: 'hadir',     waStatus: 'terkirim' },
+        { id: 13, name: 'Alya Nurhaliza',            nisn: '0078123468', grade: 5, uid: 'E2:80:55:31', parent: 'Ibu Lina Oktaviani',    wa: '0812-3312-4455', time: null,   status: 'izin',      waStatus: 'terkirim',
+          note: { no: 'SIM-033/IZN/013', date: '24 Des 2026', from: 'Ibu Lina Oktaviani', reason: 'Sakit gigi dan kontrol ke klinik',
+            text: 'Kepada Wali Kelas SD Negeri 033 Balikpapan Utara,\n\nDengan ini kami sampaikan bahwa siswa atas nama Alya Nurhaliza (Kelas 5, NISN 0078123468) izin tidak masuk sekolah hari ini karena sakit gigi dan perlu kontrol ke klinik.\n\nIsi surat ini merupakan contoh untuk prototipe presentasi, bukan dokumen resmi sekolah.\n\nHormat kami,\nIbu Lina Oktaviani' } },
+        { id: 14, name: 'Gilang Ramadhan',           nisn: '0078123469', grade: 6, uid: 'E2:80:66:50', parent: 'Bapak Dedi Kurniawan',  wa: '0813-5567-8890', time: '07:27', status: 'terlambat', waStatus: 'terkirim' },
+        { id: 15, name: 'Putri Cahaya Anggraini',    nisn: '0078123470', grade: 6, uid: 'E2:80:66:51', parent: 'Ibu Sri Wahyuni',       wa: '0812-1109-8877', time: null,   status: 'izin',      waStatus: 'terkirim',
+          note: { no: 'SIM-033/IZN/015', date: '24 Des 2026', from: 'Ibu Sri Wahyuni', reason: 'Batuk dan istirahat di rumah',
+            text: 'Kepada Wali Kelas SD Negeri 033 Balikpapan Utara,\n\nDengan ini kami sampaikan bahwa siswa atas nama Putri Cahaya Anggraini (Kelas 6, NISN 0078123470) tidak hadir di sekolah hari ini karena batuk dan sedang istirahat di rumah.\n\nIsi surat ini merupakan contoh untuk prototipe presentasi, bukan dokumen resmi sekolah.\n\nHormat kami,\nIbu Sri Wahyuni' } }
+      ];
+
+      var STATUS_META = {
+        hadir:     { label: 'Hadir',       detail: 'Hadir Tepat Waktu' },
+        terlambat: { label: 'Terlambat',   detail: 'Terlambat' },
+        izin:      { label: 'Izin/Sakit',  detail: 'Izin/Sakit' },
+        belum:     { label: 'Belum Absen', detail: 'Belum Absen' }
+      };
+
+      var ONTIME_TIMES = ['06:54', '06:58', '07:01', '07:04', '07:07', '07:10', '07:12'];
+      var LATE_TIMES   = ['07:17', '07:21', '07:24', '07:28', '07:33', '07:38'];
+      var STORAGE_KEY = 'prototipe_absensi_sdn033_v1';
+      var SESSION_KEY = 'prototipe_sesi_sdn033_v1';
+
+      var ROLE_META = {
+        admin: { label: 'Admin', user: 'Admin Sekolah', account: 'admin', pass: 'admin123',
+          scope: 'Kontrol penuh: profil sekolah, dashboard, simulator, surat sakit, ekspor CSV, dan reset simulasi.' },
+        guru: { label: 'Guru', user: 'Guru Wali Kelas', account: 'guru', pass: 'guru123',
+          scope: 'Melihat rincian kehadiran tiap kelas dan membaca surat sakit siswa.' },
+        ortu: { label: 'Orang Tua', user: 'Orang Tua Siswa', account: 'ortu', pass: 'ortu123',
+          scope: 'Melihat statistik kehadiran anak sendiri saja.' }
+      };
+
+      var PARENT_DEMOS = [
+        { studentId: 1, label: 'Ibu Siti Rahmawati · Aisyah (Kelas 1)' },
+        { studentId: 5, label: 'Ibu Dewi Lestari · Keisha (Kelas 2)' },
+        { studentId: 8, label: 'Bapak Syahrul · Fathan (Kelas 3)' }
+      ];
+
+      var ICONS = {
+        school:  '<path d="M3 10l9-5 9 5"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/><path d="M2 20h20"/>',
+        waves:   '<path d="M8 7a7 7 0 0 1 0 10"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="M3.5 10v4"/>',
+        card:    '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 10h5"/><path d="M6 14h3"/><circle cx="17" cy="12" r="1.5"/>',
+        chart:   '<path d="M4 20v-8"/><path d="M10 20V5"/><path d="M16 20v-5"/><path d="M21 20H3"/>',
+        chat:    '<path d="M4 5h16v11H9l-5 4V5z"/><path d="M8 9h8"/><path d="M8 12h5"/>',
+        search:  '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+        download:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>',
+        reset:   '<path d="M4 11a8 8 0 1 1 2.3 5.7"/><path d="M4 5v6h6"/>',
+        pin:     '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+        clock:   '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+        check:   '<path d="M4 12.5l5 5L20 6.5"/>',
+        wifi:    '<path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/>',
+        volume:  '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+        mute:    '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>',
+        user:    '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        tap:     '<path d="M9 5L4 10l5 5"/><path d="M4 10h11a5 5 0 0 1 0 10h-3"/>',
+        lock:    '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+        logout:  '<path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M15 8l4 4-4 4"/><path d="M9 12h10"/>',
+        note:    '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+        shield:  '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        eye:     '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/>'
+      };
+
+      function icon(name, cls) {
+        return '<svg class="' + (cls || 'w-5 h-5') + '" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+      }
+
+      function esc(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function cloneInitial() {
+        return INITIAL_STUDENTS.map(function (s) { return Object.assign({}, s); });
+      }
+
+      function loadSaved() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          if (!data || !Array.isArray(data.students) || data.students.length !== INITIAL_STUDENTS.length) return null;
+          data.students = data.students.map(function (st) {
+            var base = INITIAL_STUDENTS.filter(function (o) { return o.id === st.id; })[0];
+            return base && base.note && !st.note ? Object.assign({}, st, { note: base.note }) : st;
+          });
+          return data;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function loadSession() {
+        try {
+          var raw = window.sessionStorage.getItem(SESSION_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          if (!data || !ROLE_META[data.role]) return null;
+          if (data.role === 'ortu' && !PARENT_DEMOS.some(function (p) { return p.studentId === data.parentId; })) return null;
+          return data;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function persistSession() {
+        try {
+          if (state.session) window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+          else window.sessionStorage.removeItem(SESSION_KEY);
+        } catch (err) {}
+      }
+
+      function defaultTab(role) {
+        if (role === 'admin') return 'beranda';
+        if (role === 'guru') return 'dashboard';
+        return 'anak';
+      }
+
+      var saved = loadSaved();
+      var initialSession = loadSession();
+      var state = {
+        session: initialSession,
+        tab: initialSession ? defaultTab(initialSession.role) : 'login',
+        students: saved ? saved.students : cloneInitial(),
+        mode: saved && (saved.mode === 'ontime' || saved.mode === 'late') ? saved.mode : 'ontime',
+        soundOn: saved ? Boolean(saved.soundOn) : true,
+        reader: saved && saved.reader ? saved.reader : null,
+        messages: saved && Array.isArray(saved.messages) ? saved.messages : [],
+        logs: saved && Array.isArray(saved.logs) ? saved.logs : [],
+        search: '',
+        filterGrade: 'all',
+        filterStatus: 'all',
+        noteGrade: 'all',
+        openNotes: {},
+        flashKey: 0,
+        loginRole: initialSession ? initialSession.role : 'admin',
+        loginParentId: initialSession && initialSession.parentId ? initialSession.parentId : PARENT_DEMOS[0].studentId,
+        loginUser: 'admin',
+        loginPass: 'admin123',
+        loginError: ''
+      };
+
+      function persist() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            students: state.students,
+            mode: state.mode,
+            soundOn: state.soundOn,
+            reader: state.reader,
+            messages: state.messages,
+            logs: state.logs
+          }));
+        } catch (err) {}
+      }
+
+      function summary() {
+        var count = { hadir: 0, terlambat: 0, izin: 0, belum: 0 };
+        state.students.forEach(function (s) { count[s.status] += 1; });
+        var total = state.students.length;
+        var hadirAll = count.hadir + count.terlambat;
+        return { total: total, grades: 6, count: count, hadirAll: hadirAll, rate: total ? Math.round(hadirAll / total * 100) : 0 };
+      }
+
+      function perGrade() {
+        return [1, 2, 3, 4, 5, 6].map(function (g) {
+          var rows = state.students.filter(function (s) { return s.grade === g; });
+          var present = rows.filter(function (s) { return s.status === 'hadir' || s.status === 'terlambat'; }).length;
+          return { grade: g, total: rows.length, present: present };
+        });
+      }
+
+      function filteredStudents() {
+        var q = state.search.trim().toLowerCase();
+        return state.students.filter(function (s) {
+          var matchSearch = !q || s.name.toLowerCase().indexOf(q) !== -1 || s.nisn.indexOf(q) !== -1 || s.uid.toLowerCase().indexOf(q) !== -1;
+          var matchGrade = state.filterGrade === 'all' || String(s.grade) === state.filterGrade;
+          var matchStatus = state.filterStatus === 'all' || s.status === state.filterStatus;
+          return matchSearch && matchGrade && matchStatus;
+        });
+      }
+
+      function hasFilter() {
+        return state.search.trim() !== '' || state.filterGrade !== 'all' || state.filterStatus !== 'all';
+      }
+
+      function playBeep(status, enabled) {
+        if (!enabled) return;
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          var now = ctx.currentTime;
+          var tones = status === 'terlambat'
+            ? [[660, 0, 0.09], [520, 0.12, 0.12]]
+            : [[880, 0, 0.10]];
+          tones.forEach(function (t) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = t[0];
+            gain.gain.setValueAtTime(0.0001, now + t[1]);
+            gain.gain.exponentialRampToValueAtTime(0.16, now + t[1] + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + t[1] + t[2]);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + t[1]);
+            osc.stop(now + t[1] + t[2] + 0.02);
+          });
+          window.setTimeout(function () { ctx.close(); }, 700);
+        } catch (err) {}
+      }
+
+      function buildWaMessage(student, status, time) {
+        return [
+          "Assalamu'alaikum Wr. Wb.",
+          'Yth. ' + student.parent + ',',
+          '',
+          'Notifikasi kehadiran dari ' + SCHOOL.short + ':',
+          'Nama Siswa : ' + student.name + ' (Kelas ' + student.grade + ')',
+          'Jam Kehadiran : ' + time + ' WITA',
+          'Status : ' + STATUS_META[status].detail,
+          '',
+          'Terima kasih atas perhatian dan kerja samanya.',
+          "Wassalamu'alaikum Wr. Wb."
+        ].join('\n');
+      }
+
+      function statusBadge(status) {
+        return '<span class="badge badge-' + status + '"><span class="sq" aria-hidden="true"></span>' + STATUS_META[status].label + '</span>';
+      }
+
+      function waBadge(sent) {
+        return sent
+          ? '<span class="wa-ok">' + icon('check', '') + 'Terkirim</span>'.replace('<svg class=""', '<svg class="ic-sm"')
+          : '<span class="wa-wait">Menunggu</span>';
+      }
+
+      function brandMark() {
+        return '<span class="brand-mark" aria-hidden="true"><span class="brand-flag"><span></span><span></span></span>' + icon('waves') + '</span>';
+      }
+
+      function can(action) {
+        var role = state.session && state.session.role;
+        if (!role) return false;
+        if (action === 'simulator' || action === 'reset' || action === 'export') return role === 'admin';
+        if (action === 'dashboard' || action === 'sakit') return role === 'admin' || role === 'guru';
+        if (action === 'anak') return role === 'ortu';
+        return true;
+      }
+
+      function navItems() {
+        if (!state.session) return [];
+        var role = state.session.role;
+        if (role === 'admin') return [
+          { id: 'beranda',   label: 'Beranda',          short: 'Beranda',   icon: 'school' },
+          { id: 'dashboard', label: 'Dashboard Absensi', short: 'Absensi',   icon: 'chart' },
+          { id: 'simulator', label: 'Simulator IoT',     short: 'Simulator', icon: 'waves' },
+          { id: 'sakit',     label: 'Surat Sakit',       short: 'Surat Sakit', icon: 'note' }
+        ];
+        if (role === 'guru') return [
+          { id: 'dashboard', label: 'Rincian per Kelas', short: 'Rincian',   icon: 'chart' },
+          { id: 'sakit',     label: 'Surat Sakit',       short: 'Surat Sakit', icon: 'note' }
+        ];
+        return [{ id: 'anak', label: 'Statistik Anak', short: 'Statistik Anak', icon: 'user' }];
+      }
+
+      function sessionName() {
+        if (!state.session) return '';
+        if (state.session.role === 'ortu') {
+          var parent = PARENT_DEMOS.filter(function (p) { return p.studentId === state.session.parentId; })[0];
+          return parent ? parent.label.split(' · ')[0] : ROLE_META.ortu.user;
+        }
+        return ROLE_META[state.session.role].user;
+      }
+
+      function brandBar() {
+        return '<div class="flag-band" aria-hidden="true"></div>';
+      }
+
+      function renderLogin() {
+        var roleOrder = ['admin', 'guru', 'ortu'];
+        var roleIcons = { admin: 'shield', guru: 'school', ortu: 'user' };
+        var options = roleOrder.map(function (key) {
+          var r = ROLE_META[key];
+          var selected = state.loginRole === key;
+          return '<label class="role-option' + (selected ? ' selected' : '') + '">' +
+            '<input type="radio" name="login-role" value="' + key + '"' + (selected ? ' checked' : '') + ' data-login="role">' +
+            '<span><span class="role-name">' + icon(roleIcons[key], 'ic-sm') + ' ' + r.label + '</span>' +
+              '<span class="role-desc">' + r.scope + '</span>' +
+              '<span class="role-cred mono">Akun demo: ' + r.account + ' / ' + r.pass + '</span></span>' +
+          '</label>';
+        }).join('');
+
+        var parentField = state.loginRole === 'ortu'
+          ? '<div class="field"><label for="login-parent">Anak yang ditampilkan (data simulasi)</label>' +
+            '<select id="login-parent" class="select" data-login="parentId">' +
+              PARENT_DEMOS.map(function (p) {
+                return '<option value="' + p.studentId + '"' + (state.loginParentId === p.studentId ? ' selected' : '') + '>' + esc(p.label) + '</option>';
+              }).join('') +
+            '</select></div>'
+          : '';
+
+        return '<div class="login-shell">' +
+          '<header class="site-header">' + brandBar() + '<div class="wrap"><div class="header-inner">' +
+            '<span class="brand">' + brandMark() +
+              '<span style="min-width:0"><span class="brand-name">SDN 033 Balikpapan Utara</span><span class="brand-sub">Portal Absensi IoT</span></span></span>' +
+            '<span class="demo-chip">Data simulasi</span>' +
+          '</div></div></header>' +
+          '<main id="konten-utama" class="login-main" tabindex="-1">' +
+            '<section class="login-aside" aria-labelledby="login-intro"><div class="wrap">' +
+              '<h1 id="login-intro">Masuk ke Portal Absensi SD Negeri 033 Balikpapan Utara</h1>' +
+              '<p>Halaman login ini memisahkan tampilan untuk admin, guru, dan orang tua pada prototipe presentasi. Silakan pilih peran lalu gunakan akun demo yang tersedia.</p>' +
+              '<ul class="role-brief">' +
+                '<li>' + icon('shield') + '<span><strong>Admin:</strong> menguasai seluruh halaman, simulator tap kartu, ekspor CSV, dan reset simulasi.</span></li>' +
+                '<li>' + icon('eye') + '<span><strong>Guru:</strong> melihat rincian kehadiran tiap kelas dan isi surat sakit siswa.</span></li>' +
+                '<li>' + icon('user') + '<span><strong>Orang Tua:</strong> hanya melihat statistik kehadiran anak yang terhubung dengan akunnya.</span></li>' +
+              '</ul>' +
+            '</div></section>' +
+            '<section class="login-card-wrap" aria-labelledby="form-heading"><div class="wrap">' +
+              '<div class="login-card">' +
+                '<h2 id="form-heading">Masuk Akun</h2>' +
+                '<p>Pilih peran, lalu isi username dan password demo.</p>' +
+                '<fieldset class="role-grid"><legend class="sr-only">Pilih peran akun</legend>' + options + '</fieldset>' +
+                '<form id="form-login" class="login-form" novalidate>' +
+                  parentField +
+                  '<div class="field"><label for="login-user">Username</label><input id="login-user" class="input mono" type="text" autocomplete="username" data-login="username" value="' + esc(state.loginUser) + '"></div>' +
+                  '<div class="field"><label for="login-pass">Password</label><input id="login-pass" class="input mono" type="password" autocomplete="current-password" data-login="password" value="' + esc(state.loginPass) + '"></div>' +
+                  (state.loginError ? '<p class="login-error" role="alert">' + esc(state.loginError) + '</p>' : '') +
+                  '<div class="login-actions">' +
+                    '<button type="submit" class="btn btn-accent" data-action="login-submit">' + icon('lock') + 'Masuk</button>' +
+                    '<span class="login-hint">Login simulasi di browser, tanpa server atau data asli siswa.</span>' +
+                  '</div>' +
+                '</form>' +
+              '</div>' +
+            '</div></section>' +
+          '</main>' +
+          '<footer class="site-footer"><div class="wrap"><div class="footer-inner">' +
+            '<p>Prototipe presentasi Inovasi Sosial, ' + esc(SCHOOL.name) + '</p>' +
+            '<p>Data siswa, akun, UID kartu, nomor WhatsApp, dan notifikasi adalah simulasi.</p>' +
+          '</div></div></footer>' +
+        '</div>';
+      }
+
+      function renderHeader() {
+        var items = navItems();
+        var desktop = items.map(function (item) {
+          return '<button type="button" class="nav-btn" data-action="tab" data-tab="' + item.id + '"' +
+            (state.tab === item.id ? ' aria-current="page"' : '') + '>' +
+            icon(item.icon) + '<span>' + item.label + '</span></button>';
+        }).join('');
+        var mobile = items.map(function (item) {
+          return '<button type="button" class="mobile-nav-btn" data-action="tab" data-tab="' + item.id + '"' +
+            (state.tab === item.id ? ' aria-current="page"' : '') + '>' +
+            icon(item.icon) + '<span>' + item.short + '</span></button>';
+        }).join('');
+        var firstTab = items.length ? items[0].id : 'beranda';
+        var role = state.session.role;
+
+        return '<header class="site-header">' + brandBar() + '<div class="wrap">' +
+          '<div class="header-inner">' +
+            '<a class="brand" href="#konten-utama" data-action="tab" data-tab="' + firstTab + '">' +
+              brandMark() +
+              '<span style="min-width:0"><span class="brand-name">SDN 033 Balikpapan Utara</span><span class="brand-sub">Prototipe Absensi IoT</span></span>' +
+            '</a>' +
+            '<nav class="desktop-nav" aria-label="Navigasi utama">' + desktop + '</nav>' +
+            '<div class="header-actions">' +
+              '<span class="role-chip" title="' + esc(sessionName()) + '">' + icon(role === 'ortu' ? 'user' : role === 'guru' ? 'eye' : 'shield', 'ic-sm') +
+                '<span>' + ROLE_META[role].label + ' · <span class="hide-xs">' + esc(sessionName()) + '</span></span></span>' +
+              (role === 'admin'
+                ? '<button type="button" class="btn btn-outline btn-sm" data-action="reset" aria-label="Reset simulasi">' +
+                    icon('reset') + '<span class="hide-xs">Reset Simulasi</span><span class="show-xs">Reset</span>' +
+                  '</button>'
+                : '') +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="logout" aria-label="Keluar dari akun">' +
+                icon('logout') + '<span class="hide-xs">Keluar</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div></header>';
+      }
+
+      function renderBeranda() {
+        var s = summary();
+        var r = state.reader;
+        var lastTag = r
+          ? '<span class="mini-tag ' + r.status + '">' + STATUS_META[r.status].label + '</span>'
+          : '';
+        var lastBlock = r
+          ? '<p class="ds-last-name">' + esc(r.name) + '</p><p class="ds-last-time mono">' + esc(r.time) + ' WITA</p>' + lastTag
+          : '<p class="ds-last-name" style="font-weight:500;color:#CBE0F0;font-size:13px">Belum ada tap. Buka simulator untuk memulai demo.</p>';
+
+        return '<section data-dark-surface="" class="hero"><div class="wrap"><div class="hero-grid">' +
+          '<div>' +
+            '<h1 class="hero-title">SD Negeri 033 Balikpapan Utara</h1>' +
+            '<p class="hero-address">' + esc(SCHOOL.address) + '</p>' +
+            '<p class="hero-slogan">Tap kartu di gerbang, orang tua langsung menerima kabar kehadiran.</p>' +
+            '<div class="hero-actions">' +
+              '<button type="button" class="btn btn-accent" data-action="tab" data-tab="simulator">' + icon('waves') + 'Coba Simulator Tap Kartu</button>' +
+              '<button type="button" class="btn btn-hero" data-action="tab" data-tab="dashboard">' + icon('chart') + 'Lihat Rekap Absensi</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="device-status">' +
+            '<div class="ds-head"><div class="ds-title">' + icon('wifi') + '<div><strong>Reader IoT Gerbang</strong><span>Status perangkat virtual</span></div></div>' +
+              '<span class="status-pill"><span class="sq" aria-hidden="true"></span>Online</span>' +
+            '</div>' +
+            '<div class="ds-grid">' +
+              '<div><p class="ds-label">Kehadiran hari ini</p><p class="ds-value tabular">' + s.rate + '%</p><p class="ds-note">' + s.hadirAll + ' dari ' + s.total + ' siswa</p></div>' +
+              '<div><p class="ds-label">Tap terakhir</p>' + lastBlock + '</div>' +
+            '</div>' +
+            '<p class="ds-foot">' + state.logs.length + ' tap tercatat pada sesi simulasi ini.</p>' +
+          '</div>' +
+        '</div></div></section>' +
+
+        '<section class="section" style="padding-bottom:0" aria-labelledby="statistik-heading"><div class="wrap">' +
+          '<div class="section-head"><h2 id="statistik-heading">Statistik Singkat</h2><p>Bersumber dari data simulasi dan berubah saat kartu di-tap</p></div>' +
+          '<div class="stat-strip">' +
+            statItem('user', s.total, 'Total Siswa', 'Kelas 1 sampai 6') +
+            statItem('school', s.grades, 'Jumlah Rombel', 'Satu rombel per kelas') +
+            statItem('chart', s.rate + '%', 'Kehadiran Hari Ini', s.hadirAll + ' hadir dan terlambat') +
+            statItem('wifi', 'Online', 'Status Perangkat IoT', 'Reader virtual aktif') +
+          '</div>' +
+        '</div></section>' +
+
+        '<section class="section"><div class="wrap"><div class="profile-grid">' +
+          '<div class="panel panel-pad-lg">' +
+            '<h2 style="font-size:20px">Profil Singkat Sekolah</h2>' +
+            '<p class="profile-copy">SD Negeri 033 Balikpapan Utara berlokasi di Komp. Graha Indah, Jl. Projakal Km 5,5, Balikpapan Utara. Prototipe ini menampilkan portal profil sekolah sekaligus alur absensi harian memakai kartu ID RFID di gerbang, dengan notifikasi otomatis kepada orang tua atau wali.</p>' +
+            '<h3 style="margin-top:24px">Fasilitas dan keunggulan yang ditampilkan</h3>' +
+            '<ul class="feature-list">' +
+              '<li>' + icon('waves') + '<span>Pembacaan kartu RFID dengan indikator lampu dan bunyi beep saat tap</span></li>' +
+              '<li>' + icon('chart') + '<span>Rekap kehadiran per kelas yang berubah langsung setelah tap kartu</span></li>' +
+              '<li>' + icon('chat') + '<span>Pratinjau pesan WhatsApp otomatis ke orang tua atau wali</span></li>' +
+              '<li>' + icon('download') + '<span>Ekspor rekap absensi ke berkas CSV untuk laporan sekolah</span></li>' +
+            '</ul>' +
+          '</div>' +
+          '<div class="stack">' +
+            '<div class="panel panel-pad-lg">' +
+              '<h2 style="font-size:18px">Visi dan Misi</h2>' +
+              '<p class="note-box">Contoh isi untuk prototipe presentasi. Harap disesuaikan dengan dokumen resmi sekolah.</p>' +
+              '<h3 style="margin-top:20px">Visi</h3>' +
+              '<p class="profile-copy" style="margin-top:6px">Menjadi sekolah dasar yang tertib, ramah anak, dan tertata dalam layanan administrasi kehadiran siswa.</p>' +
+              '<h3 style="margin-top:16px">Misi</h3>' +
+              '<ol style="margin-top:6px;padding-left:20px;display:grid;gap:6px;font-size:14px;color:var(--body)">' +
+                '<li>Mencatat kehadiran siswa secara cepat dan tertib di gerbang sekolah.</li>' +
+                '<li>Menyampaikan kabar kehadiran kepada orang tua pada hari yang sama.</li>' +
+                '<li>Menyediakan rekap data yang mudah dibaca guru dan pimpinan sekolah.</li>' +
+              '</ol>' +
+            '</div>' +
+            '<div class="panel panel-pad-lg" aria-labelledby="kontak-heading">' +
+              '<h2 id="kontak-heading" style="font-size:18px">Kontak dan Lokasi</h2>' +
+              '<div class="contact-line">' + icon('pin') + '<p>' + esc(SCHOOL.address) + '</p></div>' +
+              '<a class="btn btn-outline" style="margin-top:16px" href="' + SCHOOL.mapsUrl + '" target="_blank" rel="noopener noreferrer">' + icon('pin') + 'Buka lokasi di Google Maps</a>' +
+              '<p class="contact-note">Nomor telepon dan email resmi sekolah dapat ditambahkan pada tahap finalisasi.</p>' +
+            '</div>' +
+          '</div>' +
+        '</div></div></section>';
+      }
+
+      function statItem(ic, value, label, note) {
+        return '<div class="stat-item"><div class="stat-kicker">' + icon(ic) + '<span>' + label + '</span></div>' +
+          '<p class="stat-num tabular">' + esc(value) + '</p><p class="stat-note">' + esc(note) + '</p></div>';
+      }
+
+      function summaryButton(tone, value, label, target) {
+        var color = { baseline: '#123A5E', hadir: '#1E7A46', terlambat: '#C68600', izin: '#1D5E9E', belum: '#6B7D8E' }[tone];
+        var active = state.filterStatus === target;
+        return '<button type="button" class="summary-btn" data-action="filter-status" data-status="' + target + '" aria-pressed="' + active + '">' +
+          '<span class="summary-sq" style="background:' + color + '" aria-hidden="true"></span>' +
+          '<p class="summary-num tabular">' + value + '</p><p class="summary-label">' + label + '</p></button>';
+      }
+
+      function renderDashboard() {
+        var s = summary();
+        var rows = filteredStudents();
+        var grades = perGrade();
+        var isGuru = state.session && state.session.role === 'guru';
+        var localCount = { hadir: 0, terlambat: 0, izin: 0, belum: 0 };
+        rows.forEach(function (r) { localCount[r.status] += 1; });
+        var shown = isGuru ? { total: rows.length, count: localCount, rate: rows.length ? Math.round((localCount.hadir + localCount.terlambat) / rows.length * 100) : 0 } : s;
+        var segments = [
+          { label: 'Hadir Tepat Waktu', value: s.count.hadir, color: '#1E7A46' },
+          { label: 'Terlambat', value: s.count.terlambat, color: '#C68600' },
+          { label: 'Izin/Sakit', value: s.count.izin, color: '#1D5E9E' },
+          { label: 'Belum Absen', value: s.count.belum, color: '#8B9DAE' }
+        ];
+        var radius = 56, circumference = 2 * Math.PI * radius, offset = 0;
+        var arcs = segments.map(function (seg) {
+          var length = s.total ? seg.value / s.total * circumference : 0;
+          var arc = '<circle cx="76" cy="76" r="' + radius + '" fill="none" stroke="' + seg.color + '" stroke-width="20" stroke-dasharray="' + length + ' ' + (circumference - length) + '" stroke-dashoffset="' + (-offset) + '" transform="rotate(-90 76 76)"></circle>';
+          offset += length;
+          return arc;
+        }).join('');
+        var legend = segments.map(function (seg) {
+          return '<li><span class="legend-name"><span class="legend-sq" style="background:' + seg.color + '" aria-hidden="true"></span>' + seg.label + '</span><span class="legend-val tabular">' + seg.value + '</span></li>';
+        }).join('');
+        var bars = grades.map(function (g) {
+          var pct = g.total ? Math.round(g.present / g.total * 100) : 0;
+          return '<div class="bar-row"><span class="bar-name">Kelas ' + g.grade + '</span>' +
+            '<div class="bar-track" role="img" aria-label="Kelas ' + g.grade + ': ' + g.present + ' dari ' + g.total + ' siswa sudah hadir"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
+            '<span class="bar-val tabular">' + g.present + '/' + g.total + '</span></div>';
+        }).join('');
+
+        var gradeOptions = '<option value="all">Semua kelas</option>' + [1, 2, 3, 4, 5, 6].map(function (g) {
+          return '<option value="' + g + '"' + (state.filterGrade === String(g) ? ' selected' : '') + '>Kelas ' + g + '</option>';
+        }).join('');
+        var statusOptions = [
+          ['all', 'Semua status'], ['hadir', 'Hadir'], ['terlambat', 'Terlambat'], ['izin', 'Izin/Sakit'], ['belum', 'Belum Absen']
+        ].map(function (o) {
+          return '<option value="' + o[0] + '"' + (state.filterStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('');
+
+        var tableBody = '';
+        var mobileBody = '';
+        if (rows.length > 0) {
+          var head = isGuru
+            ? '<th>Nama Siswa</th><th>NISN</th><th>Kelas</th><th>Waktu Tap</th><th>Status</th><th>Surat Sakit</th>'
+            : '<th>Nama Siswa</th><th>NISN</th><th>Kelas</th><th>UID Kartu RFID</th><th>Waktu Tap</th><th>Status</th><th>WA Ortu</th>';
+          tableBody = '<div class="table-wrap"><table class="rekap"><thead><tr>' + head +
+            '</tr></thead><tbody>' + rows.map(function (st) {
+              var cells = '<td class="name">' + esc(st.name) + '</td><td class="mono" style="font-size:12px">' + esc(st.nisn) + '</td>' +
+                '<td>' + st.grade + '</td>' +
+                (isGuru ? '' : '<td class="mono" style="font-size:12px">' + esc(st.uid) + '</td>') +
+                '<td class="mono tabular" style="font-size:12px">' + (st.time ? esc(st.time) + ' WITA' : '-') + '</td>' +
+                '<td>' + statusBadge(st.status) + '</td>';
+              cells += isGuru
+                ? '<td>' + (st.note ? '<button type="button" class="btn btn-outline btn-sm" data-action="open-note" data-id="' + st.id + '">' + icon('note', 'ic-sm') + 'Buka surat</button>' : '-') + '</td>'
+                : '<td>' + waBadge(st.waStatus === 'terkirim') + '</td>';
+              return '<tr>' + cells + '</tr>';
+            }).join('') + '</tbody></table></div>';
+
+          mobileBody = '<ul class="mobile-list">' + rows.map(function (st) {
+            var extra = isGuru
+              ? (st.note ? '<button type="button" class="btn btn-outline btn-sm" data-action="open-note" data-id="' + st.id + '">' + icon('note', 'ic-sm') + 'Buka surat sakit</button>' : '')
+              : '<span class="mono">UID ' + esc(st.uid) + '</span>' + waBadge(st.waStatus === 'terkirim');
+            return '<li><div class="mobile-row-top"><div style="min-width:0"><p class="mobile-name">' + esc(st.name) + '</p>' +
+              '<p class="mobile-meta">Kelas ' + st.grade + ' · NISN ' + esc(st.nisn) + '</p></div>' + statusBadge(st.status) + '</div>' +
+              '<div class="mobile-row-bottom"><span class="mono">' + (st.time ? esc(st.time) + ' WITA' : 'Belum ada tap') + '</span>' + extra + '</div></li>';
+          }).join('') + '</ul>';
+        } else {
+          tableBody = '<div class="empty-state">' + icon('search') + '<strong>Tidak ada siswa yang cocok dengan pencarian ini</strong>' +
+            '<p>Ubah kata kunci atau hapus filter kelas dan status untuk melihat seluruh data.</p>' +
+            '<button type="button" class="btn btn-primary" style="margin-top:16px" data-action="clear-filters">Hapus semua filter</button></div>';
+          mobileBody = '';
+        }
+
+        var classTabs = isGuru
+          ? '<section class="panel" aria-labelledby="kelas-heading">' +
+              '<h2 id="kelas-heading">Pilih Kelas</h2><p class="panel-sub" style="margin-top:4px">Rincian kehadiran dan ringkasan mengikuti kelas yang dipilih</p>' +
+              '<div class="class-tabs">' + ['all', 1, 2, 3, 4, 5, 6].map(function (g) {
+                var label = g === 'all' ? 'Semua kelas' : 'Kelas ' + g;
+                var count = g === 'all' ? state.students.length : state.students.filter(function (st) { return st.grade === g; }).length;
+                return '<button type="button" class="class-tab" data-action="class-tab" data-grade="' + g + '" aria-pressed="' + (state.filterGrade === String(g)) + '">' + label + ' (' + count + ')</button>';
+              }).join('') + '</div>' +
+            '</section>'
+          : '';
+
+        var chartsSection = isGuru
+          ? '<section class="panel" aria-labelledby="grafik-heading">' +
+              '<h2 id="grafik-heading">Berapa siswa yang sudah hadir per kelas?</h2>' +
+              '<p class="panel-sub" style="margin-top:4px">Hadir tepat waktu dan terlambat dihitung sebagai sudah hadir</p>' +
+              '<div class="bars">' + bars + '</div>' +
+            '</section>'
+          : '<section class="panel charts-grid" aria-labelledby="grafik-heading">' +
+              '<div><h2 id="grafik-heading">Komposisi status kehadiran hari ini</h2>' +
+                '<div class="donut-row">' +
+                  '<svg width="152" height="152" viewBox="0 0 152 152" role="img" aria-label="Kehadiran ' + s.rate + ' persen dari ' + s.total + ' siswa">' +
+                    '<circle cx="76" cy="76" r="56" fill="none" stroke="#EDF1F5" stroke-width="20"></circle>' + arcs +
+                    '<text x="76" y="72" text-anchor="middle" fill="#0D2C47" font-size="28" font-weight="800" font-family="inherit">' + s.rate + '%</text>' +
+                    '<text x="76" y="92" text-anchor="middle" fill="#3D4F60" font-size="11" font-family="inherit">sudah hadir</text>' +
+                  '</svg>' +
+                  '<ul class="legend">' + legend + '</ul>' +
+                '</div>' +
+              '</div>' +
+              '<div class="charts-right"><h2>Berapa siswa yang sudah hadir per kelas?</h2>' +
+                '<p class="panel-sub" style="margin-top:4px">Hadir tepat waktu dan terlambat dihitung sebagai sudah hadir</p>' +
+                '<div class="bars">' + bars + '</div>' +
+              '</div>' +
+            '</section>';
+
+        return '<div class="wrap"><div class="dash">' +
+          '<div class="page-head"><div><h1>' + (isGuru ? 'Rincian Kehadiran per Kelas' : 'Dashboard Absensi Real-Time') + '</h1>' +
+            '<p>' + (isGuru ? 'Pilih kelas untuk melihat rincian siswa. Surat sakit tersedia pada tab terpisah.' : 'Data berubah otomatis saat kartu siswa di-tap di simulator') + '</p></div>' +
+            (isGuru ? '' : '<button type="button" class="btn btn-primary" data-action="export-csv">' + icon('download') + 'Export CSV</button>') + '</div>' +
+
+          classTabs +
+
+          '<section class="panel" aria-labelledby="ringkasan-heading">' +
+            '<div class="section-head" style="margin-bottom:0"><h2 id="ringkasan-heading">' + (isGuru ? 'Ringkasan Kelas Terpilih' : 'Kartu Ringkasan Hari Ini') + '</h2>' +
+              '<p>' + (isGuru ? 'Mengikuti kelas yang dipilih. Pilih status untuk menyaring tabel.' : 'Pilih status untuk menyaring tabel di bawah') + '</p></div>' +
+            '<div class="summary-grid">' +
+              summaryButton('baseline', shown.total, 'Total Siswa', 'all') +
+              summaryButton('hadir', shown.count.hadir, 'Hadir (Tepat Waktu)', 'hadir') +
+              summaryButton('terlambat', shown.count.terlambat, 'Terlambat', 'terlambat') +
+              summaryButton('izin', shown.count.izin, 'Izin/Sakit', 'izin') +
+              summaryButton('belum', shown.count.belum, 'Belum Absen', 'belum') +
+            '</div>' +
+          '</section>' +
+
+          chartsSection +
+
+          '<section class="panel" aria-labelledby="tabel-heading">' +
+            '<div class="section-head" style="margin-bottom:0"><h2 id="tabel-heading">' + (isGuru ? 'Tabel Rincian Kelas' : 'Tabel Rekap Absensi') + '</h2><p>Menampilkan ' + rows.length + ' dari ' + state.students.length + ' siswa</p></div>' +
+            '<div class="filters">' +
+              '<div class="field"><label for="cari-siswa">Cari nama, NISN' + (isGuru ? '' : ', atau UID') + '</label><div class="search-wrap">' + icon('search') +
+                '<input id="cari-siswa" class="input" type="search" data-input="search" value="' + esc(state.search) + '" placeholder="' + (isGuru ? 'Contoh: Aisyah atau 0078123456' : 'Contoh: Aisyah atau E2:80:11:60') + '"></div></div>' +
+              (isGuru ? '' : '<div class="field"><label for="filter-kelas">Kelas</label><select id="filter-kelas" class="select" data-input="filterGrade">' + gradeOptions + '</select></div>') +
+              '<div class="field"><label for="filter-status">Status kehadiran</label><select id="filter-status" class="select" data-input="filterStatus">' + statusOptions + '</select></div>' +
+              '<div>' + (hasFilter()
+                ? '<button type="button" class="btn btn-outline" style="width:100%" data-action="clear-filters">Hapus filter</button>'
+                : '<p class="filter-hint">' + (isGuru ? 'Gunakan pilihan kelas di atas untuk mengganti rombel.' : 'Ekspor mengikuti filter aktif.') + '</p>') + '</div>' +
+            '</div>' + tableBody + mobileBody +
+          '</section>' +
+        '</div></div>';
+      }
+
+      function ledLamp(active, tone, label) {
+        var onClass = tone === 'green' ? 'lamp-green-on' : tone === 'amber' ? 'lamp-amber-on' : 'lamp-standby-on';
+        var offClass = tone === 'green' ? 'lamp-green-off' : tone === 'amber' ? 'lamp-amber-off' : 'lamp-standby';
+        return '<span class="lamp' + (active ? ' on' : '') + '"><span class="lamp-dot ' + (active ? onClass : offClass) + '" aria-hidden="true"></span>' + label + '</span>';
+      }
+
+      function renderSimulator() {
+        var r = state.reader;
+        var ledState = r ? r.status : 'standby';
+        var ledLabel = r
+          ? (r.status === 'hadir' ? 'Hijau, tap berhasil tepat waktu' : 'Kuning, tap terlambat')
+          : 'Standby, menunggu kartu';
+
+        var lcd = r
+          ? '<div class="lcd-top"><span class="lcd-kicker">Kartu terbaca</span><span class="lcd-time mono">' + esc(r.time) + ' WITA</span></div>' +
+            '<p class="lcd-name">' + esc(r.name) + '</p>' +
+            '<div class="lcd-bottom"><span>Kelas ' + r.grade + ' · <span class="mono">' + esc(r.uid) + '</span></span>' +
+              '<span class="lcd-tag ' + r.status + '">' + STATUS_META[r.status].detail + '</span></div>'
+          : '<div class="lcd-idle"><strong>Siap membaca kartu</strong><span>Pilih salah satu kartu pelajar virtual di bawah ini.</span></div>';
+
+        var cards = state.students.map(function (st) {
+          return '<button type="button" class="id-card" data-action="tap" data-id="' + st.id + '">' +
+            '<span class="id-card-top"><span>SDN 033 BALIKPAPAN UTARA</span>' + icon('waves') + '</span>' +
+            '<span><span class="id-name">' + esc(st.name) + '</span>' +
+              '<span class="id-sub">Kelas ' + st.grade + ' · ' + (st.status === 'belum' ? 'Belum absen' : 'Sudah tercatat') + '</span></span>' +
+            '<span class="id-card-foot"><span class="id-uid mono">' + esc(st.uid) + '</span>' +
+              '<span class="id-tap">' + icon('tap') + 'Tap kartu</span></span>' +
+          '</button>';
+        }).join('');
+
+        var waBody = state.messages.length === 0
+          ? '<div class="wa-empty">' + icon('chat') + '<strong>Belum ada notifikasi</strong>' +
+            '<p>Tap salah satu kartu siswa untuk melihat pesan otomatis yang dikirim ke orang tua atau wali.</p></div>'
+          : '<div class="wa-messages" aria-live="polite">' + state.messages.map(function (m) {
+              return '<div class="wa-msg"><div class="wa-msg-inner"><p class="wa-recipient">Kepada: ' + esc(m.parent) + ' (' + esc(m.wa) + ')</p>' +
+                '<div class="wa-bubble">' + esc(m.text) + '</div>' +
+                '<p class="wa-time">' + esc(m.time) + ' WITA <span>' + icon('check') + 'Terkirim</span></p></div></div>';
+            }).join('') + '</div><div id="chat-end"></div>';
+
+        var logBody = state.logs.length === 0
+          ? '<p class="note-box">Belum ada aktivitas tap pada sesi ini. Tap kartu siswa untuk mencatat kehadiran dan notifikasi.</p>'
+          : '<ul class="log-list">' + state.logs.map(function (l) {
+              return '<li class="log-item"><div><p class="log-name">' + esc(l.name) + '</p>' +
+                '<p class="log-meta">Kelas ' + l.grade + ' · <span class="mono">' + esc(l.uid) + '</span></p>' +
+                '<p class="log-meta">WA: ' + esc(l.parent) + '</p></div>' +
+                '<div class="log-right">' + statusBadge(l.status) + '<p class="log-time mono">' + esc(l.time) + ' WITA</p></div></li>';
+            }).join('') + '</ul>';
+
+        return '<div class="wrap"><div class="dash">' +
+          '<div class="page-head"><div><h1>Simulator Alat IoT & Notifikasi WA Ortu</h1>' +
+            '<p>Klik kartu siswa untuk mensimulasikan tap di gerbang. Pesan WhatsApp hanya pratinjau, tidak dikirim ke nomor sungguhan.</p></div></div>' +
+          '<div class="sim-grid">' +
+            '<div class="stack">' +
+              '<section class="panel" aria-labelledby="reader-heading">' +
+                '<div class="panel-head"><h2 id="reader-heading">Mockup Reader RFID Gerbang</h2>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-action="sound" aria-pressed="' + state.soundOn + '">' +
+                    icon(state.soundOn ? 'volume' : 'mute') + 'Suara beep: ' + (state.soundOn ? 'Aktif' : 'Nonaktif') + '</button></div>' +
+                '<div class="' + (state.flashKey > 0 ? 'tap-flash' : '') + '">' +
+                  '<div class="device-housing">' +
+                    '<div class="device-top"><span class="device-brand">' + icon('wifi') + 'SDN 033 RFID READER</span>' +
+                      '<div class="led-row" aria-live="polite">' +
+                        ledLamp(ledState === 'standby', 'slate', 'Standby') +
+                        ledLamp(ledState === 'hadir', 'green', 'Berhasil') +
+                        ledLamp(ledState === 'terlambat', 'amber', 'Terlambat') +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="lcd">' + lcd + '</div>' +
+                    '<div class="tap-pad">' + icon('waves') + '<span>Area Tap Kartu ID / RFID</span></div>' +
+                    '<p class="device-foot" aria-live="polite">Indikator: ' + ledLabel + '</p>' +
+                  '</div>' +
+                '</div>' +
+              '</section>' +
+
+              '<section class="panel" aria-labelledby="mode-heading">' +
+                '<h2 id="mode-heading">Mode Waktu Simulasi</h2><p class="panel-sub" style="margin-top:4px">Batas tepat waktu: 07:15 WITA</p>' +
+                '<fieldset class="mode-grid"><legend class="sr-only">Pilih mode waktu simulasi</legend>' +
+                  '<label class="mode-label' + (state.mode === 'ontime' ? ' selected' : '') + '">' +
+                    '<input type="radio" name="mode-waktu" value="ontime"' + (state.mode === 'ontime' ? ' checked' : '') + ' data-radio="mode">' +
+                    '<span><span class="mode-title">Simulasi Tepat Waktu</span><span class="mode-desc">Sebelum 07:15 WITA, LED hijau</span></span></label>' +
+                  '<label class="mode-label' + (state.mode === 'late' ? ' selected' : '') + '">' +
+                    '<input type="radio" name="mode-waktu" value="late"' + (state.mode === 'late' ? ' checked' : '') + ' data-radio="mode">' +
+                    '<span><span class="mode-title">Simulasi Terlambat</span><span class="mode-desc">Setelah 07:15 WITA, LED kuning</span></span></label>' +
+                '</fieldset>' +
+              '</section>' +
+
+              '<section class="panel" aria-labelledby="kartu-heading">' +
+                '<div class="panel-head"><h2 id="kartu-heading">Kartu ID Siswa Virtual</h2><p class="panel-sub">Klik kartu untuk men-tap ke reader</p></div>' +
+                '<div class="cards-grid">' + cards + '</div>' +
+              '</section>' +
+            '</div>' +
+
+            '<div class="stack">' +
+              '<section class="wa-panel" aria-labelledby="wa-heading">' +
+                '<div class="wa-head">' + icon('chat') + '<div><strong id="wa-heading">WhatsApp Orang Tua</strong><span>Pratinjau otomatis, bukan pengiriman sungguhan</span></div></div>' +
+                '<div class="wa-body">' + waBody + '</div>' +
+              '</section>' +
+              '<section class="panel" aria-labelledby="log-heading">' +
+                '<h2 id="log-heading">Log Aktivitas Terbaru (' + state.logs.length + ')</h2>' + logBody +
+              '</section>' +
+            '</div>' +
+          '</div>' +
+        '</div></div>';
+      }
+
+      function renderSakit() {
+        var gradeOptions = '<option value="all">Semua kelas</option>' + [1, 2, 3, 4, 5, 6].map(function (g) {
+          return '<option value="' + g + '"' + (state.noteGrade === String(g) ? ' selected' : '') + '>Kelas ' + g + '</option>';
+        }).join('');
+        var notes = state.students.filter(function (st) {
+          return st.status === 'izin' && st.note && (state.noteGrade === 'all' || String(st.grade) === state.noteGrade);
+        });
+
+        var body = notes.length === 0
+          ? '<div class="empty-state">' + icon('note') + '<strong>Tidak ada surat sakit pada kelas ini</strong>' +
+            '<p>Pilih kelas lain atau tampilkan semua kelas untuk melihat daftar surat.</p></div>'
+          : '<div class="note-list">' + notes.map(function (st) {
+              var open = Boolean(state.openNotes[st.id]);
+              return '<article class="note-card">' +
+                '<div class="note-top"><div><p class="note-name">' + esc(st.name) + '</p>' +
+                  '<p class="note-meta">Kelas ' + st.grade + ' · NISN ' + esc(st.nisn) + ' · Orang Tua: ' + esc(st.parent) + '</p></div>' +
+                  statusBadge('izin') + '</div>' +
+                '<div class="note-facts">' +
+                  '<p>No. surat simulasi: <span class="mono">' + esc(st.note.no) + '</span></p>' +
+                  '<p>Tanggal: ' + esc(st.note.date) + ' · Dari: ' + esc(st.note.from) + '</p>' +
+                  '<p>Alasan: ' + esc(st.note.reason) + '</p>' +
+                '</div>' +
+                '<button type="button" class="btn btn-outline btn-sm" style="margin-top:14px" data-action="toggle-note" data-id="' + st.id + '" aria-expanded="' + open + '">' +
+                  icon('eye', 'ic-sm') + (open ? 'Tutup isi surat' : 'Baca isi surat') + '</button>' +
+                (open ? '<div class="note-letter"><p class="note-letter-head">Contoh isi surat keterangan</p>' + esc(st.note.text) + '</div>' : '') +
+              '</article>';
+            }).join('') + '</div>';
+
+        return '<div class="wrap"><div class="dash">' +
+          '<div class="page-head"><div><h1>Surat Sakit dan Izin Siswa</h1>' +
+            '<p>Daftar keterangan ketidakhadiran siswa berstatus Izin/Sakit. Pilih kelas, lalu buka isi surat untuk membacanya.</p></div>' +
+            '<div class="field" style="min-width:180px"><label for="filter-kelas-surat">Kelas</label>' +
+              '<select id="filter-kelas-surat" class="select" data-input="noteGrade">' + gradeOptions + '</select></div>' +
+          '</div>' +
+          '<section class="panel" aria-labelledby="daftar-surat-heading">' +
+            '<div class="section-head" style="margin-bottom:0"><h2 id="daftar-surat-heading">Daftar Surat (' + notes.length + ')</h2>' +
+              '<p>Contoh dokumen simulasi, bukan surat resmi sekolah</p></div>' + body +
+          '</section>' +
+        '</div></div>';
+      }
+
+      function renderAnak() {
+        var st = state.students.filter(function (o) { return o.id === state.session.parentId; })[0] || state.students[0];
+        var msg = state.messages.filter(function (m) { return m.studentId === st.id; }).pop();
+        var statuses = [
+          ['hadir', 'Hadir Tepat Waktu'],
+          ['terlambat', 'Terlambat'],
+          ['izin', 'Izin/Sakit'],
+          ['belum', 'Belum Absen']
+        ];
+        var rows = statuses.map(function (pair) {
+          return '<div class="child-bar-row"><span>' + pair[1] + '</span><span class="child-bar-val tabular">' + (st.status === pair[0] ? '1' : '0') + '</span></div>';
+        }).join('');
+
+        return '<div class="wrap"><div class="dash">' +
+          '<section class="child-head" aria-labelledby="anak-heading">' +
+            '<p>Statistik Kehadiran Anak · ' + ROLE_META.ortu.label + '</p>' +
+            '<h1 id="anak-heading">' + esc(st.name) + '</h1>' +
+            '<p>Kelas ' + st.grade + ' · NISN ' + esc(st.nisn) + ' · ' + esc(st.parent) + '</p>' +
+          '</section>' +
+
+          '<section class="panel" aria-labelledby="status-anak-heading">' +
+            '<div class="section-head" style="margin-bottom:0"><h2 id="status-anak-heading">Kehadiran Hari Ini</h2><p>Hanya menampilkan data anak ini</p></div>' +
+            '<div class="child-status">' + statusBadge(st.status) +
+              '<span class="child-value">' + (st.status === 'hadir' || st.status === 'terlambat' ? '1' : '0') + ' dari 1</span>' +
+              '<span style="font-size:13px;color:var(--muted)">tercatat hadir hari ini</span></div>' +
+            '<div class="note-facts" style="margin-top:20px">' +
+              '<p>Jam tap: <span class="mono">' + (st.time ? esc(st.time) + ' WITA' : 'Belum ada tap') + '</span></p>' +
+              '<p>Notifikasi WhatsApp: ' + (st.waStatus === 'terkirim' ? 'Terkirim ke ' + esc(st.wa) : 'Menunggu tap kartu') + '</p>' +
+              (st.note ? '<p>Keterangan: ' + esc(st.note.reason) + '</p>' : '') +
+            '</div>' +
+          '</section>' +
+
+          '<section class="panel" aria-labelledby="rincian-anak-heading">' +
+            '<h2 id="rincian-anak-heading">Ringkasan Status Anak</h2>' +
+            '<p class="panel-sub" style="margin-top:4px">Angka 1 menunjukkan status anak hari ini</p>' +
+            '<div style="margin-top:12px">' + rows + '</div>' +
+          '</section>' +
+
+          '<section class="panel" aria-labelledby="wa-anak-heading">' +
+            '<h2 id="wa-anak-heading">Pesan Notifikasi Anak</h2>' +
+            (msg
+              ? '<div class="wa-body" style="margin-top:14px;min-height:0;border-radius:var(--radius-sm);padding:14px"><div class="wa-msg"><div class="wa-msg-inner">' +
+                  '<p class="wa-recipient">Kepada: ' + esc(msg.parent) + ' (' + esc(msg.wa) + ')</p>' +
+                  '<div class="wa-bubble">' + esc(msg.text) + '</div>' +
+                  '<p class="wa-time">' + esc(msg.time) + ' WITA <span>' + icon('check', 'ic-sm') + 'Terkirim</span></p>' +
+                '</div></div></div>'
+              : '<p class="note-box" style="margin-top:14px">Belum ada pesan notifikasi untuk anak ini pada sesi simulasi ini.</p>') +
+            '<p class="contact-note">Tampilan orang tua tidak menampilkan data siswa lain, rekap kelas, atau panel simulator. Seluruh data adalah simulasi.</p>' +
+          '</section>' +
+        '</div></div>';
+      }
+
+      function renderFooter() {
+        return '<footer class="site-footer"><div class="wrap"><div class="footer-inner">' +
+          '<p>Prototipe presentasi Inovasi Sosial, ' + esc(SCHOOL.name) + '</p>' +
+          '<p>Data siswa, UID kartu, nomor WhatsApp, dan notifikasi adalah simulasi.</p>' +
+        '</div></div></footer>' +
+        '<nav class="mobile-nav" aria-label="Navigasi bawah"><div class="mobile-nav-grid" style="grid-template-columns:repeat(' + navItems().length + ', minmax(0, 1fr))">' +
+          navItems().map(function (item) {
+            return '<button type="button" class="mobile-nav-btn" data-action="tab" data-tab="' + item.id + '"' +
+              (state.tab === item.id ? ' aria-current="page"' : '') + '>' + icon(item.icon) + '<span>' + item.short + '</span></button>';
+          }).join('') +
+        '</div></nav>';
+      }
+
+      function captureFocus() {
+        var el = document.activeElement;
+        if (!el || !el.getAttribute) return null;
+        var attrs = ['data-input', 'data-login', 'data-action', 'data-radio', 'data-status'];
+        var parts = [];
+        attrs.forEach(function (a) {
+          var v = el.getAttribute(a);
+          if (v !== null && v !== '') parts.push('[' + a + '="' + v.replace(/"/g, '\\"') + '"]');
+        });
+        var id = el.getAttribute('data-id');
+        var grade = el.getAttribute('data-grade');
+        var value = el.getAttribute('value');
+        if (value !== null && (el.type === 'radio' || el.getAttribute('data-login') === 'parentId')) {
+          parts.push('[value="' + value.replace(/"/g, '\\"') + '"]');
+        }
+        if (id !== null && (el.getAttribute('data-action') === 'tap' || el.getAttribute('data-action') === 'toggle-note' || el.getAttribute('data-action') === 'open-note')) {
+          parts.push('[data-id="' + id + '"]');
+        }
+        if (grade !== null && el.getAttribute('data-action') === 'class-tab') {
+          parts.push('[data-grade="' + grade + '"]');
+        }
+        if (parts.length === 0) return null;
+        return {
+          selector: parts.join(''),
+          start: typeof el.selectionStart === 'number' ? el.selectionStart : null,
+          end: typeof el.selectionEnd === 'number' ? el.selectionEnd : null
+        };
+      }
+
+      function restoreFocus(info) {
+        if (!info) return;
+        var els = document.querySelectorAll(info.selector);
+        var el = els.length ? els[0] : null;
+        if (!el) return;
+        el.focus();
+        if (info.start !== null && typeof el.setSelectionRange === 'function') {
+          try { el.setSelectionRange(info.start, info.end); } catch (err) {}
+        }
+      }
+
+      var renderedView = state.session ? state.session.role + ':' + state.tab : 'login';
+
+      function render() {
+        var focus = captureFocus();
+        if (!state.session) {
+          renderedView = 'login';
+          document.getElementById('app').innerHTML = renderLogin();
+          restoreFocus(focus);
+          return;
+        }
+        var allowed = navItems();
+        if (!allowed.some(function (i) { return i.id === state.tab; })) {
+          state.tab = defaultTab(state.session.role);
+        }
+        var viewKey = state.session.role + ':' + state.tab;
+        var viewChanged = renderedView !== viewKey;
+        renderedView = viewKey;
+        var content = state.tab === 'beranda' ? renderBeranda()
+          : state.tab === 'dashboard' ? renderDashboard()
+          : state.tab === 'simulator' ? renderSimulator()
+          : state.tab === 'sakit' ? renderSakit()
+          : renderAnak();
+        document.getElementById('app').innerHTML =
+          renderHeader() +
+          '<main id="konten-utama" tabindex="-1">' + content + '</main>' +
+          renderFooter();
+        if (viewChanged) {
+          var activeNav = document.querySelector('.desktop-nav .nav-btn[aria-current="page"]');
+          if (activeNav && activeNav.offsetParent !== null) {
+            activeNav.focus({ preventScroll: true });
+          } else {
+            var main = document.getElementById('konten-utama');
+            if (main) main.focus({ preventScroll: true });
+          }
+        } else {
+          restoreFocus(focus);
+        }
+        if (state.tab === 'simulator' && state.messages.length > 0) {
+          var end = document.getElementById('chat-end');
+          if (end) end.scrollIntoView({ block: 'nearest' });
+        }
+      }
+
+      function handleTap(id) {
+        var student = state.students.filter(function (s) { return s.id === id; })[0];
+        if (!student) return;
+        var status = state.mode === 'ontime' ? 'hadir' : 'terlambat';
+        var times = state.mode === 'ontime' ? ONTIME_TIMES : LATE_TIMES;
+        var time = times[(student.id + state.logs.length) % times.length];
+        var entryId = Date.now() + '-' + student.id + '-' + state.logs.length;
+
+        state.students = state.students.map(function (s) {
+          return s.id === id
+            ? Object.assign({}, s, { time: time, status: status, waStatus: 'terkirim' })
+            : s;
+        });
+        state.reader = { studentId: student.id, name: student.name, grade: student.grade, uid: student.uid, time: time, status: status };
+        state.messages.push({
+          id: entryId, studentId: student.id, name: student.name, grade: student.grade,
+          parent: student.parent, wa: student.wa, status: status, time: time,
+          text: buildWaMessage(student, status, time)
+        });
+        state.logs.unshift({
+          id: entryId, name: student.name, grade: student.grade, uid: student.uid,
+          status: status, time: time, parent: student.parent
+        });
+        state.flashKey += 1;
+        playBeep(status, state.soundOn);
+        persist();
+        render();
+      }
+
+      function exportCsv() {
+        var rows = filteredStudents();
+        var headers = ['Nama Siswa', 'NISN', 'Kelas', 'UID Kartu RFID', 'Waktu Tap (WITA)', 'Status', 'WA Ortu'];
+        var cell = function (v) { return '"' + String(v == null ? '-' : v).replace(/"/g, '""') + '"'; };
+        var lines = [headers.map(cell).join(',')];
+        rows.forEach(function (s) {
+          lines.push([s.name, s.nisn, s.grade, s.uid, s.time || '-', STATUS_META[s.status].label,
+            s.waStatus === 'terkirim' ? 'Terkirim' : 'Menunggu'].map(cell).join(','));
+        });
+        var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'rekap-absen-sdn033-' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
+
+      function resetSimulation() {
+        try { window.localStorage.removeItem(STORAGE_KEY); } catch (err) {}
+        state.students = cloneInitial();
+        state.mode = 'ontime';
+        state.soundOn = true;
+        state.reader = null;
+        state.messages = [];
+        state.logs = [];
+        state.search = '';
+        state.filterGrade = 'all';
+        state.filterStatus = 'all';
+        state.flashKey = 0;
+        render();
+      }
+
+      function submitLogin() {
+        var r = ROLE_META[state.loginRole];
+        if (state.loginUser.trim() !== r.account || state.loginPass !== r.pass) {
+          state.loginError = 'Username atau password tidak cocok dengan akun demo ' + r.label + '. Gunakan ' + r.account + ' / ' + r.pass + '.';
+          render();
+          var passField = document.getElementById('login-pass');
+          if (passField) { passField.focus(); passField.select(); }
+          return;
+        }
+        state.loginError = '';
+        state.session = { role: state.loginRole };
+        if (state.loginRole === 'ortu') state.session.parentId = state.loginParentId;
+        state.tab = defaultTab(state.loginRole);
+        state.search = '';
+        state.filterGrade = 'all';
+        state.filterStatus = 'all';
+        state.noteGrade = 'all';
+        state.openNotes = {};
+        persistSession();
+        render();
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+
+      function logout() {
+        state.session = null;
+        state.tab = 'login';
+        state.loginRole = 'admin';
+        state.loginParentId = PARENT_DEMOS[0].studentId;
+        state.loginUser = ROLE_META.admin.account;
+        state.loginPass = ROLE_META.admin.pass;
+        state.loginError = '';
+        state.search = '';
+        state.filterGrade = 'all';
+        state.filterStatus = 'all';
+        state.noteGrade = 'all';
+        state.openNotes = {};
+        persistSession();
+        render();
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+
+      document.addEventListener('click', function (e) {
+        var target = e.target.closest('[data-action]');
+        if (!target) return;
+        var action = target.getAttribute('data-action');
+        if (action === 'login-submit') {
+          e.preventDefault();
+          submitLogin();
+        } else if (action === 'tab') {
+          e.preventDefault();
+          var tab = target.getAttribute('data-tab');
+          if (!navItems().some(function (i) { return i.id === tab; })) return;
+          state.tab = tab;
+          render();
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } else if (action === 'logout') {
+          logout();
+        } else if (action === 'tap') {
+          if (!can('simulator')) return;
+          handleTap(Number(target.getAttribute('data-id')));
+        } else if (action === 'reset') {
+          if (!can('reset')) return;
+          resetSimulation();
+        } else if (action === 'sound') {
+          if (!can('simulator')) return;
+          state.soundOn = !state.soundOn;
+          persist();
+          render();
+        } else if (action === 'export-csv') {
+          if (!can('export')) return;
+          exportCsv();
+        } else if (action === 'class-tab') {
+          if (!can('dashboard')) return;
+          state.filterGrade = target.getAttribute('data-grade');
+          render();
+        } else if (action === 'toggle-note') {
+          if (!can('sakit')) return;
+          var noteId = target.getAttribute('data-id');
+          state.openNotes[noteId] = !state.openNotes[noteId];
+          render();
+        } else if (action === 'open-note') {
+          if (!can('sakit')) return;
+          state.tab = 'sakit';
+          state.noteGrade = 'all';
+          state.openNotes[target.getAttribute('data-id')] = true;
+          render();
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } else if (action === 'clear-filters') {
+          if (!can('dashboard')) return;
+          state.search = '';
+          state.filterGrade = 'all';
+          state.filterStatus = 'all';
+          render();
+        } else if (action === 'filter-status') {
+          if (!can('dashboard')) return;
+          var next = target.getAttribute('data-status');
+          state.filterStatus = state.filterStatus === next && next !== 'all' ? 'all' : next;
+          render();
+          var tableHeading = document.getElementById('tabel-heading');
+          if (tableHeading) tableHeading.scrollIntoView({ block: 'start' });
+        }
+      });
+
+      document.addEventListener('submit', function (e) {
+        if (e.target && e.target.id === 'form-login') {
+          e.preventDefault();
+          submitLogin();
+        }
+      });
+
+      document.addEventListener('input', function (e) {
+        var loginField = e.target.getAttribute('data-login');
+        if (loginField === 'username') state.loginUser = e.target.value;
+        else if (loginField === 'password') state.loginPass = e.target.value;
+        else if (e.target.getAttribute('data-input') === 'search' && can('dashboard')) {
+          state.search = e.target.value;
+          render();
+        }
+      });
+
+      document.addEventListener('change', function (e) {
+        var loginField = e.target.getAttribute('data-login');
+        var input = e.target.getAttribute('data-input');
+        var radio = e.target.getAttribute('data-radio');
+        if (loginField === 'role') {
+          state.loginRole = e.target.value;
+          state.loginUser = ROLE_META[state.loginRole].account;
+          state.loginPass = ROLE_META[state.loginRole].pass;
+          state.loginError = '';
+          render();
+        } else if (loginField === 'parentId') {
+          state.loginParentId = Number(e.target.value);
+        } else if (input === 'filterGrade' && can('dashboard')) {
+          state.filterGrade = e.target.value;
+          render();
+        } else if (input === 'filterStatus' && can('dashboard')) {
+          state.filterStatus = e.target.value;
+          render();
+        } else if (input === 'noteGrade' && can('sakit')) {
+          state.noteGrade = e.target.value;
+          render();
+        } else if (radio === 'mode' && can('simulator')) {
+          state.mode = e.target.value;
+          persist();
+          render();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
