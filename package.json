@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Prototipe portal sekolah dan absensi IoT RFID SD Negeri 033 Balikpapan Utara (React + Node)",
   "scripts": {
-    "dev": "concurrently -k -n api,web -c blue,green \"node server/index.js\" \"vite --host 127.0.0.1\"",
+    "dev": "concurrently -k -n api,web -c blue,green \"node server/index.js\" \"vite --host 0.0.0.0\"",
     "dev:api": "node server/index.js",
-    "dev:web": "vite --host 127.0.0.1",
+    "dev:web": "vite --host 0.0.0.0",
     "build": "vite build",
     "start": "node server/index.js",
     "reset-data": "node server/reset-data.js"

@@ -7,7 +7,7 @@ import { app, ensureReady, getStorageInfo } from './app.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 3001);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 
 if (fs.existsSync(DIST)) {
   app.use(express.static(DIST));

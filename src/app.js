@@ -247,22 +247,17 @@ import {
         const role = session && session.role;
         const firstTab = nav.length ? nav[0].id : 'beranda';
         const connLabel = !apiOnline
-          ? 'Mode offline'
-          : (storage === 'firestore' ? 'Firestore aktif' : 'API lokal');
+          ? 'Offline'
+          : (storage === 'firestore' ? 'Terhubung' : 'API aktif');
         return html`<header className="site-header">
-          <div className="flag-band" aria-hidden="true"></div>
           <div className="wrap"><div className="header-inner">
             <div className="header-left">
               <a className="brand" href="#konten-utama" onClick=${e => { e.preventDefault(); if (session) onTab(firstTab); }}>
                 <${BrandMark} />
-                <span className="brand-text"><span className="brand-name">SDN 033 Balikpapan Utara</span><span className="brand-sub">Monitor Absensi IoT</span></span>
+                <span className="brand-text"><span className="brand-name">SDN 033 Balikpapan Utara</span><span className="brand-sub">Portal absensi digital</span></span>
               </a>
             </div>
             <div className="header-actions">
-              <span className="conn-chip" title="Status penyimpanan data">
-                <span className=${'storage-dot' + (!apiOnline ? ' offline' : '')} aria-hidden="true"></span>
-                <span>${connLabel}</span>
-              </span>
               ${!session ? html`<span className="demo-chip">Data simulasi</span>
                 ${loginOpen
                   ? html`<button type="button" className="btn btn-outline btn-sm" onClick=${onBack} aria-label="Kembali ke Beranda"><${Icon} name="back" cls="ic-sm" /><span className="hide-xs">Kembali ke Beranda</span><span className="show-xs">Kembali</span></button>`
@@ -364,33 +359,14 @@ import {
               <span>${SCHOOL.kurikulum}</span>
               <span>${SCHOOL.penyelenggaraan}</span>
             </div>
-            <p className="hero-slogan">Tap kartu di gerbang, status kehadiran terpantau dan pesan WhatsApp orang tua langsung tersimulasi.</p>
+            <p className="hero-slogan">Portal informasi sekolah dan prototipe digital untuk mendukung pembinaan kehadiran siswa.</p>
             <div className="hero-actions">${heroActions}</div>
-            ${isPublic ? html`<p className="hero-hint">Halaman ini terbuka tanpa akun. Klik Masuk untuk membuka dashboard absensi, simulator IoT, dan surat sakit.</p>` : ''}
+            ${isPublic ? html`<p className="hero-hint">Profil sekolah dapat dibaca siapa pun. Gunakan Masuk untuk membuka dashboard sesuai peran akun.</p>` : ''}
           </div>
-          <div className="gate-board">
-            <div className="gb-head">
-              <div className="gb-title"><${Icon} name="wifi" /><div><strong>Monitor Gerbang IoT</strong><span>Simulasi real-time (${sum.total} siswa contoh)</span></div></div>
-              <span className="status-pill"><span className="sq" aria-hidden="true"></span>Online</span>
-            </div>
-            <div className="gb-kpi-row">
-              <div><p className="gb-label">Kehadiran hari ini</p><p className="gb-big tabular">${sum.rate}%</p><p className="gb-sub tabular">${sum.hadirAll} dari ${sum.total} hadir</p></div>
-              <div><p className="gb-label">Tap terakhir</p>${lastBlock}</div>
-            </div>
-            <div>
-              <${SegmentedBar} count=${sum.count} total=${sum.total} />
-              <div className="gb-bar-legend tabular">
-                <span>Hadir ${sum.count.hadir}</span>
-                <span>Terlambat ${sum.count.terlambat}</span>
-                <span>Izin ${sum.count.izin}</span>
-                <span>Belum ${sum.count.belum}</span>
-              </div>
-            </div>
-            <div className="gb-foot">
-              <span className="tabular">${tapCount} tap tercatat</span>
-              <span>Batas tepat waktu 07:15 WITA</span>
-            </div>
-          </div>
+          <figure className="school-photo">
+            <img src="/assets/sdn033-utama.jpg" alt="Dokumentasi gedung SD Negeri 033 Balikpapan Utara" width="1200" height="800" fetchpriority="high" />
+            <figcaption>Dokumentasi sekolah · sumber profil Kemendikdasmen</figcaption>
+          </figure>
         </div></div></section>
 
         <section className="section" style=${{ paddingBottom: 0 }} aria-labelledby="statistik-heading"><div className="wrap">
@@ -451,19 +427,16 @@ import {
         const roleIcons = { admin: 'shield', guru: 'school', ortu: 'user' };
         const selectRole = (key) => patch({ loginRole: key, loginUser: ROLE_META[key].account, loginPass: ROLE_META[key].pass, loginError: '', loginErrorAt: 0 });
 
-        return html`<${React.Fragment}><section className="login-aside" aria-labelledby="login-intro"><div className="wrap">
-          <h1 id="login-intro">Masuk ke Portal Absensi SD Negeri 033 Balikpapan Utara</h1>
-          <p>Halaman login ini memisahkan tampilan untuk admin, guru, dan orang tua pada prototipe presentasi. Silakan pilih peran lalu gunakan akun demo yang tersedia.</p>
-          <ul className="role-brief">
-            <li><${Icon} name="shield" /><span><strong>Admin:</strong> menguasai seluruh halaman, simulator tap kartu, ekspor CSV, dan reset simulasi.</span></li>
-            <li><${Icon} name="eye" /><span><strong>Guru:</strong> melihat rincian kehadiran tiap kelas dan isi surat sakit siswa.</span></li>
-            <li><${Icon} name="user" /><span><strong>Orang Tua:</strong> hanya melihat statistik kehadiran anak yang terhubung dengan akunnya.</span></li>
-          </ul>
-        </div></section>
-        <section className="login-card-wrap" aria-labelledby="form-heading"><div className="wrap">
-          <div className="login-card">
-            <h2 id="form-heading">Masuk Akun</h2>
-            <p>Pilih peran, lalu isi username dan password demo.</p>
+        return html`<${React.Fragment}><section className="login-stage" aria-labelledby="login-intro">
+          <div className="wrap"><div className="login-layout">
+            <header className="login-aside">
+              <p className="login-eyebrow">Portal SDN 033</p>
+              <h1 id="login-intro">Masuk ke portal</h1>
+              <p className="login-lead">Pilih peran dan akun demo untuk membuka tampilan yang sesuai. Akses ini hanya untuk prototype.</p>
+            </header>
+            <div className="login-card" aria-labelledby="form-heading">
+            <h2 id="form-heading">Pilih akun demo</h2>
+            <p>Akun dipilih otomatis saat peran dipilih.</p>
             <fieldset className="role-grid"><legend className="sr-only">Pilih peran akun</legend>
               ${roleOrder.map(key => {
                 const r = ROLE_META[key];
@@ -496,7 +469,8 @@ import {
               </div>
             </form>
           </div>
-        </div></section></${React.Fragment}>`;
+          </div></div>
+        </section></${React.Fragment}>`;
       }
 
       function KpiTile(p) {
