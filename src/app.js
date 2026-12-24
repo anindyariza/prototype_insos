@@ -271,11 +271,14 @@ import {
         </header>`;
       }
 
-      function Footer({ nav, tab, onTab, apiOnline }) {
+      function Footer({ nav, tab, onTab, apiOnline, storage }) {
+        const storageLabel = !apiOnline
+          ? 'mode offline di browser'
+          : (storage === 'firestore' ? 'Cloud Firestore via API Node' : 'API Node lokal (data/state.json)');
         return html`<${React.Fragment}><footer className="site-footer"><div className="wrap"><div className="footer-inner">
           <p>Prototipe presentasi Inovasi Sosial, ${SCHOOL.name} (NPSN ${SCHOOL.npsn})</p>
           <p>Profil dan statistik sekolah bersumber dari ${SCHOOL.sourceName} semester ${SCHOOL.semester}.</p>
-          <p>Data siswa, UID kartu, nomor WhatsApp, dan notifikasi adalah simulasi. Penyimpanan: ${apiOnline ? 'API Node lokal (data/state.json)' : 'mode offline di browser'}.</p>
+          <p>Data siswa, UID kartu, nomor WhatsApp, dan notifikasi adalah simulasi. Penyimpanan: ${storageLabel}.</p>
         </div></div></footer>
         ${nav.length ? html`<nav className="mobile-nav" aria-label="Navigasi bawah"><div className="mobile-nav-grid" style=${{ gridTemplateColumns: 'repeat(' + nav.length + ', minmax(0, 1fr))' }}>
           ${nav.map(item => html`<button key=${item.id} type="button" className="mobile-nav-btn" onClick=${() => onTab(item.id)} aria-current=${tab === item.id ? 'page' : undefined}><${Icon} name=${item.icon} /><span>${item.short}</span></button>`)}
@@ -1259,7 +1262,7 @@ export default function App() {
 
         const shell = html`<${React.Fragment}><${Header} session=${s.session} tab=${s.tab} nav=${nav} loginOpen=${s.loginOpen} onTab=${onTab} onLogin=${onLoginOpen} onBack=${onBack} onLogout=${onLogout} onReset=${onReset} />
           <main id="konten-utama" className=${!s.session && s.loginOpen ? 'login-main' : undefined} tabIndex="-1">${loadingBar}${noticeBar}${content}</main>
-          <${Footer} nav=${nav} tab=${s.tab} onTab=${onTab} apiOnline=${s.apiOnline} /></${React.Fragment}>`;
+          <${Footer} nav=${nav} tab=${s.tab} onTab=${onTab} apiOnline=${s.apiOnline} storage=${s.publicStats && s.publicStats.storage} /></${React.Fragment}>`;
 
         return !s.session && s.loginOpen
           ? html`<div className="login-shell">${shell}</div>`

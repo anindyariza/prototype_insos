@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Architecture (Backend-Only Prototype)
+// ===============================================================
+//
+// Architecture:
+//   - The React frontend communicates ONLY with the Node/Express API (/api/*).
+//   - The Express backend accesses Cloud Firestore exclusively via firebase-admin
+//     (Admin SDK), which authenticates with service-account credentials and
+//     bypasses client Security Rules.
+//   - Client browsers NEVER connect to Firestore directly, and Firebase Auth
+//     is NOT used on the client.
+//
+// Collections managed exclusively by the backend (contain student PII):
+//   - meta/app
+//       App configuration and sequence counters: mode, soundOn, reader, seq,
+//       noteSeq.
+//   - students/{studentId}
+//       Student records including PII: name, nisn, grade, uid (RFID UID),
+//       parent, wa (WhatsApp phone number), status, time, waStatus, and
+//       optional note (sick/excuse letter details).
+//   - messages/{messageId}
+//       WhatsApp notification records (studentId, name, grade, parent, wa,
+//       status, time, text, createdAt). Ordered by createdAt ASC.
+//   - logs/{logId}
+//       RFID attendance tap logs (name, grade, uid, status, time, parent,
+//       createdAt). Ordered by createdAt DESC.
+//
+// Security Rationale:
+//   Because this is a backend-only architecture without client-side Firebase
+//   Auth, all direct client reads and writes MUST be denied to prevent exposing
+//   student PII (NISN, RFID UID, WhatsApp phone numbers, sick/excuse notes) or
+//   allowing unauthorized tampering.
+//
+// Future Changes:
+//   If direct client-side Firebase SDK access is ever added later, do NOT open
+//   these rules broadly. Implement Firebase Auth, strict RBAC/ownership checks,
+//   PII separation, and full schema/type/size validation functions on both
+//   create and update operations before allowing any client access.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny for all collections, documents, and nested subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -2,3 +2,8 @@ node_modules/
 dist/
 data/state.json
 data/state.json.tmp
+.env
+.env.local
+firebase-debug.log
+*-firebase-adminsdk-*.json
+serviceAccountKey.json

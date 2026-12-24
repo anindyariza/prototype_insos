@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FieldValue } from 'firebase-admin/firestore';
 import { SCHOOL, INITIAL_STUDENTS, ONTIME_TIMES, LATE_TIMES, STATUS_META, buildWaMessage } from '../src/data.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,30 +115,35 @@ export function scopedState(state, session) {
   };
 }
 
-export function applyTap(state, studentId) {
+export function applyTap(state, studentId, { persist = true } = {}) {
   const student = state.students.find(st => st.id === Number(studentId));
   if (!student) return null;
   const status = state.mode === 'ontime' ? 'hadir' : 'terlambat';
   const times = state.mode === 'ontime' ? ONTIME_TIMES : LATE_TIMES;
   const time = times[(student.id + state.seq) % times.length];
-  const entryId = Date.now() + '-' + student.id + '-' + state.seq;
+  const createdAt = Date.now();
+  const entryId = createdAt + '-' + student.id + '-' + state.seq;
   state.seq += 1;
 
   Object.assign(student, { time, status, waStatus: 'terkirim' });
   delete student.note;
   const reader = { studentId: student.id, name: student.name, grade: student.grade, uid: student.uid, time, status };
-  state.reader = reader;
-  state.messages.push({
+  const message = {
     id: entryId, studentId: student.id, name: student.name, grade: student.grade,
     parent: student.parent, wa: student.wa, status, time,
-    text: buildWaMessage(student, status, time)
-  });
-  state.logs.unshift({
+    text: buildWaMessage(student, status, time),
+    createdAt
+  };
+  const log = {
     id: entryId, name: student.name, grade: student.grade, uid: student.uid,
-    status, time, parent: student.parent
-  });
-  saveState(state);
-  return { tap: reader };
+    status, time, parent: student.parent,
+    createdAt
+  };
+  state.reader = reader;
+  state.messages.push(message);
+  state.logs.unshift(log);
+  if (persist) saveState(state);
+  return { tap: reader, student, message, log };
 }
 
 export function filterStudents(state, query = {}) {
@@ -167,7 +173,7 @@ export function toCsv(rows) {
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
-export function addNote(state, payload) {
+export function addNote(state, payload, { persist = true } = {}) {
   const student = state.students.find(st => st.id === Number(payload.studentId));
   if (!student) return { error: 'Siswa tidak ditemukan.', status: 404 };
   const reason = String(payload.reason || '').trim();
@@ -193,8 +199,187 @@ export function addNote(state, payload) {
   student.time = null;
   student.waStatus = 'terkirim';
   student.note = { no, date, from, reason, text };
-  saveState(state);
-  return { note: student.note };
+  if (persist) saveState(state);
+  return { note: student.note, student };
+}
+
+export function cloneState(state) {
+  return {
+    students: state.students.map(st => ({ ...st, ...(st.note ? { note: { ...st.note } } : {}) })),
+    mode: state.mode,
+    soundOn: state.soundOn,
+    reader: state.reader ? { ...state.reader } : null,
+    messages: state.messages.map(m => ({ ...m })),
+    logs: state.logs.map(l => ({ ...l })),
+    seq: Number.isFinite(state.seq) ? state.seq : state.logs.length,
+    noteSeq: Number.isFinite(state.noteSeq) ? state.noteSeq : 0
+  };
+}
+
+async function deleteCollectionDocs(db, collectionName) {
+  const snap = await db.collection(collectionName).get();
+  if (snap.empty) return;
+  const docs = snap.docs;
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = db.batch();
+    docs.slice(i, i + 400).forEach(doc => batch.delete(doc.ref));
+    await batch.commit();
+  }
+}
+
+export async function seedFirestore(db, freshState = createSeedState()) {
+  await deleteCollectionDocs(db, 'messages');
+  await deleteCollectionDocs(db, 'logs');
+
+  const batch = db.batch();
+  batch.set(db.collection('meta').doc('app'), {
+    mode: freshState.mode,
+    soundOn: freshState.soundOn,
+    reader: freshState.reader || null,
+    seq: freshState.seq,
+    noteSeq: freshState.noteSeq,
+    updatedAt: new Date().toISOString()
+  });
+
+  const existingStudents = await db.collection('students').get();
+  const validIds = new Set(freshState.students.map(st => String(st.id)));
+  existingStudents.docs.forEach(doc => {
+    if (!validIds.has(doc.id)) batch.delete(doc.ref);
+  });
+
+  freshState.students.forEach(st => {
+    batch.set(db.collection('students').doc(String(st.id)), { ...st });
+  });
+
+  await batch.commit();
+  return freshState;
+}
+
+export async function loadStateFromFirestore(db) {
+  const [metaSnap, studentsSnap, messagesSnap, logsSnap] = await Promise.all([
+    db.collection('meta').doc('app').get(),
+    db.collection('students').get(),
+    db.collection('messages').get(),
+    db.collection('logs').get()
+  ]);
+
+  if (!metaSnap.exists || studentsSnap.size !== INITIAL_STUDENTS.length) {
+    return seedFirestore(db, createSeedState());
+  }
+
+  const meta = metaSnap.data() || {};
+  const byId = new Map(INITIAL_STUDENTS.map(base => [base.id, base]));
+  const students = studentsSnap.docs
+    .map(doc => {
+      const data = doc.data() || {};
+      const id = Number(data.id || doc.id);
+      const base = byId.get(id);
+      if (!base) return null;
+      const merged = { ...base, ...data, id };
+      if (merged.status !== 'izin') delete merged.note;
+      else if (base.note && !merged.note) merged.note = base.note;
+      return merged;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.id - b.id);
+
+  if (students.length !== INITIAL_STUDENTS.length) {
+    return seedFirestore(db, createSeedState());
+  }
+
+  const messages = messagesSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  const logs = logsSnap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  return {
+    students,
+    mode: meta.mode === 'late' ? 'late' : 'ontime',
+    soundOn: typeof meta.soundOn === 'boolean' ? meta.soundOn : true,
+    reader: meta.reader || null,
+    messages,
+    logs,
+    seq: Number.isFinite(meta.seq) ? meta.seq : logs.length,
+    noteSeq: Number.isFinite(meta.noteSeq) ? meta.noteSeq : 0
+  };
+}
+
+export async function syncTapToFirestore(db, nextState, result) {
+  const batch = db.batch();
+  batch.set(db.collection('meta').doc('app'), {
+    mode: nextState.mode,
+    soundOn: nextState.soundOn,
+    reader: nextState.reader || null,
+    seq: nextState.seq,
+    noteSeq: nextState.noteSeq,
+    updatedAt: new Date().toISOString()
+  });
+
+  batch.set(db.collection('students').doc(String(result.student.id)), {
+    ...result.student,
+    note: FieldValue.delete()
+  }, { merge: true });
+
+  batch.set(db.collection('messages').doc(String(result.message.id)), result.message);
+  batch.set(db.collection('logs').doc(String(result.log.id)), result.log);
+  await batch.commit();
+}
+
+export async function syncSettingsToFirestore(db, nextState) {
+  await db.collection('meta').doc('app').set({
+    mode: nextState.mode,
+    soundOn: nextState.soundOn,
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+}
+
+export async function syncNoteToFirestore(db, nextState, student) {
+  const batch = db.batch();
+  batch.set(db.collection('meta').doc('app'), {
+    noteSeq: nextState.noteSeq,
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+
+  batch.set(db.collection('students').doc(String(student.id)), {
+    ...student
+  }, { merge: true });
+
+  await batch.commit();
+}
+
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+export async function createFirestoreSession(db, token, session) {
+  const now = Date.now();
+  await db.collection('sessions').doc(token).set({
+    role: session.role,
+    ...(session.parentId !== undefined ? { parentId: session.parentId } : {}),
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS
+  });
+}
+
+export async function getFirestoreSession(db, token) {
+  if (!token) return null;
+  const ref = db.collection('sessions').doc(token);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  const data = snap.data() || {};
+  if (data.expiresAt && Date.now() > data.expiresAt) {
+    await ref.delete().catch(() => {});
+    return null;
+  }
+  const session = { role: data.role };
+  if (data.parentId !== undefined) session.parentId = Number(data.parentId);
+  return session;
+}
+
+export async function deleteFirestoreSession(db, token) {
+  if (!token) return;
+  await db.collection('sessions').doc(token).delete().catch(() => {});
 }
 
 export { STATE_FILE };
