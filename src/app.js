@@ -243,12 +243,9 @@ import {
           : html`<span className="wa-wait">Menunggu</span>`;
       }
 
-      function Header({ session, nav, loginOpen, apiOnline, storage, onTab, onLogin, onBack, onLogout, onReset }) {
+      function Header({ session, nav, loginOpen, onTab, onLogin, onBack, onLogout, onReset }) {
         const role = session && session.role;
         const firstTab = nav.length ? nav[0].id : 'beranda';
-        const connLabel = !apiOnline
-          ? 'Offline'
-          : (storage === 'firestore' ? 'Terhubung' : 'API aktif');
         return html`<header className="site-header">
           <div className="wrap"><div className="header-inner">
             <div className="header-left">
@@ -258,7 +255,7 @@ import {
               </a>
             </div>
             <div className="header-actions">
-              ${!session ? html`<span className="demo-chip">Data simulasi</span>
+              ${!session ? html`
                 ${loginOpen
                   ? html`<button type="button" className="btn btn-outline btn-sm" onClick=${onBack} aria-label="Kembali ke Beranda"><${Icon} name="back" cls="ic-sm" /><span className="hide-xs">Kembali ke Beranda</span><span className="show-xs">Kembali</span></button>`
                   : html`<button type="button" className="btn btn-accent btn-sm" onClick=${onLogin}><${Icon} name="lock" cls="ic-sm" /><span>Masuk</span></button>`}
@@ -305,13 +302,10 @@ import {
         </div></div></nav>`;
       }
 
-      function Footer({ nav, tab, onTab, apiOnline, storage }) {
-        const storageLabel = !apiOnline
-          ? 'mode offline di browser'
-          : (storage === 'firestore' ? 'Cloud Firestore via API Node' : 'API Node lokal (data/state.json)');
+      function Footer({ nav, tab, onTab }) {
         return html`<${React.Fragment}><footer className="site-footer"><div className="wrap"><div className="footer-inner">
-          <p>Prototipe Inovasi Sosial, ${SCHOOL.name} (NPSN ${SCHOOL.npsn})</p>
-          <p>Sumber profil: ${SCHOOL.sourceName} (${SCHOOL.semester}). Data siswa adalah simulasi. Penyimpanan: ${storageLabel}.</p>
+          <p>Prototipe Inovasi Sosial · ${SCHOOL.name} · NPSN ${SCHOOL.npsn}</p>
+          <p>Data siswa, UID kartu RFID, dan persentase kehadiran merupakan simulasi.</p>
         </div></div></footer>
         ${nav.length ? html`<nav className="mobile-nav" aria-label="Navigasi bawah"><div className="mobile-nav-grid" style=${{ gridTemplateColumns: 'repeat(' + nav.length + ', minmax(0, 1fr))' }}>
           ${nav.map(item => html`<button key=${item.id} type="button" className="mobile-nav-btn" onClick=${() => onTab(item.id)} aria-current=${tab === item.id ? 'page' : undefined}><${Icon} name=${item.icon} /><span>${item.short}</span></button>`)}
@@ -349,28 +343,19 @@ import {
           : html`<button type="button" className="btn btn-accent" onClick=${() => onTab('simulator')}><${Icon} name="waves" />Buka Simulator Tap</button>
               <button type="button" className="btn btn-hero" onClick=${() => onTab('dashboard')}><${Icon} name="chart" />Buka Rekap Absensi</button>`;
 
-        return html`<${React.Fragment}><section data-dark-surface="" className="hero"><div className="wrap"><div className="hero-inner">
-          <div>
-            <h1 className="hero-title">SD Negeri 033 Balikpapan Utara</h1>
-            <p className="hero-address">${SCHOOL.address}</p>
-            <div className="hero-meta-row">
-              <span>NPSN <strong className="mono">${SCHOOL.npsn}</strong></span>
-              <span>Akreditasi <strong>${SCHOOL.akreditasi}</strong></span>
-              <span>${SCHOOL.kurikulum}</span>
-              <span>${SCHOOL.penyelenggaraan}</span>
-            </div>
-            <p className="hero-slogan">Portal informasi sekolah dan prototipe digital untuk mendukung pembinaan kehadiran siswa.</p>
+        return html`<${React.Fragment}><section data-dark-surface="" className="hero photo-hero">
+          <div className="photo-hero-media"><img src="/assets/sdn033-utama.jpg" alt="Gedung dan halaman SD Negeri 033 Balikpapan Utara" width="1024" height="768" fetchpriority="high" /></div>
+          <div className="photo-hero-scrim" aria-hidden="true"></div>
+          <div className="wrap"><div className="photo-hero-inner">
+            <h1 className="hero-title">SD Negeri 033<br/>Balikpapan Utara</h1>
+            <p className="hero-address">Jl. Projakal Km 5,5 · Komp. Graha Indah RT 06 · Balikpapan Utara</p>
             <div className="hero-actions">${heroActions}</div>
-            ${isPublic ? html`<p className="hero-hint">Profil sekolah dapat dibaca siapa pun. Gunakan Masuk untuk membuka dashboard sesuai peran akun.</p>` : ''}
-          </div>
-          <figure className="school-photo">
-            <img src="/assets/sdn033-utama.jpg" alt="Dokumentasi gedung SD Negeri 033 Balikpapan Utara" width="1200" height="800" fetchpriority="high" />
-            <figcaption>Dokumentasi sekolah · sumber profil Kemendikdasmen</figcaption>
-          </figure>
-        </div></div></section>
+            <p className="hero-meta">NPSN ${SCHOOL.npsn} · Akreditasi ${SCHOOL.akreditasi}</p>
+          </div></div>
+        </section>
 
         <section className="section" style=${{ paddingBottom: 0 }} aria-labelledby="statistik-heading"><div className="wrap">
-          <div className="section-head"><h2 id="statistik-heading">Data Resmi Sekolah</h2><p>Sumber: ${SCHOOL.sourceName}, semester ${SCHOOL.semester}</p></div>
+          <div className="section-head"><h2 id="statistik-heading">Data Resmi Sekolah</h2><p>Sumber: <a className="contact-link" href=${SCHOOL.sourceUrl} target="_blank" rel="noopener noreferrer">${SCHOOL.sourceName}</a>, semester ${SCHOOL.semester}</p></div>
           <div className="ledger">
             <${LedgerCell} icon="user" value=${SCHOOL.siswa} label="Total Siswa" note=${SCHOOL.siswaL + ' laki-laki, ' + SCHOOL.siswaP + ' perempuan'} />
             <${LedgerCell} icon="school" value=${SCHOOL.rombel} label="Rombel" note=${'Rata-rata ' + Math.round(SCHOOL.siswa / SCHOOL.rombel) + ' siswa per rombel'} />
@@ -382,20 +367,14 @@ import {
 
         <section className="section" id="profil-sekolah"><div className="wrap"><div className="profile-grid">
           <div className="panel">
-            <h2>Profil Singkat &amp; Fasilitas</h2>
-            <p className="profile-copy">SD Negeri 033 Balikpapan Utara beralamat di ${SCHOOL.address}. Berdasarkan ${SCHOOL.sourceName} semester ${SCHOOL.semester}, sekolah berstatus Negeri dengan akreditasi ${SCHOOL.akreditasi}, menerapkan ${SCHOOL.kurikulum}, dan menyelenggarakan pembelajaran ${SCHOOL.penyelenggaraan}.</p>
+            <h2>Profil Singkat & Fasilitas</h2>
+            <p className="profile-copy">SD Negeri 033 Balikpapan Utara berstatus Negeri dengan akreditasi ${SCHOOL.akreditasi}, menerapkan ${SCHOOL.kurikulum}, dan menyelenggarakan pembelajaran ${SCHOOL.penyelenggaraan}.</p>
             <h3 style=${{ marginTop: '20px' }}>Sarana resmi sekolah</h3>
             <ul className="feature-list">
               <li><${Icon} name="school" /><span>${SCHOOL.lab} laboratorium IPA (baik), ${SCHOOL.perpustakaan} perpustakaan (rusak ringan)</span></li>
               <li><${Icon} name="wifi" /><span>Internet ${SCHOOL.internet} dan daya listrik PLN ${SCHOOL.dayaListrik}</span></li>
               <li><${Icon} name="pin" /><span>Luas tanah ${SCHOOL.luasTanah}, kode pos 76129, koordinat ${SCHOOL.koordinat}</span></li>
               <li><${Icon} name="shield" /><span>Kualifikasi guru ${SCHOOL.persentaseKualifikasi}, sertifikasi ${SCHOOL.persentaseSertifikasi}, ASN ${SCHOOL.persentasePns}</span></li>
-            </ul>
-            <h3 style=${{ marginTop: '20px' }}>Alur prototipe absensi</h3>
-            <ul className="feature-list">
-              <li><${Icon} name="waves" /><span>Tap kartu RFID virtual dengan indikator lampu LED dan bunyi beep</span></li>
-              <li><${Icon} name="chart" /><span>Rekap kehadiran per kelas yang langsung berubah dan bisa diekspor ke CSV</span></li>
-              <li><${Icon} name="chat" /><span>Pratinjau pesan WhatsApp otomatis ke orang tua atau wali</span></li>
             </ul>
           </div>
           <div className="stack">
@@ -416,19 +395,18 @@ import {
               <div className="contact-line"><${Icon} name="pin" /><p>${SCHOOL.address}</p></div>
               <div className="contact-line"><${Icon} name="chat" /><p>Email resmi: <a className="contact-link" href=${'mailto:' + SCHOOL.email}>${SCHOOL.email}</a></p></div>
               <a className="btn btn-outline" style=${{ marginTop: '14px' }} href=${SCHOOL.mapsUrl} target="_blank" rel="noopener noreferrer"><${Icon} name="pin" cls="ic-sm" />Buka lokasi di Google Maps</a>
-              <p className="contact-note">Sumber profil dan statistik: <a className="contact-link" href=${SCHOOL.sourceUrl} target="_blank" rel="noopener noreferrer">${SCHOOL.sourceName}</a> (semester ${SCHOOL.semester}).</p>
             </div>
           </div>
         </div></div></section>
 
         <section className="section documentation-section" aria-labelledby="dokumentasi-heading"><div className="wrap">
-          <div className="section-head"><h2 id="dokumentasi-heading">Dokumentasi Sekolah</h2><p>Foto profil resmi SD Negeri 033 Balikpapan Utara</p></div>
+          <div className="section-head"><h2 id="dokumentasi-heading">Dokumentasi Sekolah</h2><p>Sumber foto: profil resmi ${SCHOOL.sourceName}</p></div>
           <div className="documentation-grid">
-            <figure><img src="/assets/sdn033-dokumentasi-3.jpg" alt="Dokumentasi resmi sarana SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 1</figcaption></figure>
-            <figure><img src="/assets/sdn033-dokumentasi-4.jpg" alt="Dokumentasi resmi lingkungan SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 2</figcaption></figure>
-            <figure><img src="/assets/sdn033-dokumentasi-5.jpg" alt="Dokumentasi resmi fasilitas SD Negeri 033 Balikpapan Utara" width="800" height="600" loading="lazy" /><figcaption>Dokumentasi sarana sekolah 3</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-1.jpg" alt="Kegiatan siswa SD Negeri 033 Balikpapan Utara di halaman sekolah" width="1024" height="768" loading="lazy" /><figcaption>Kegiatan siswa di halaman sekolah</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-2.jpg" alt="Kegiatan di halaman SD Negeri 033 Balikpapan Utara" width="1024" height="768" loading="lazy" /><figcaption>Kegiatan di halaman sekolah</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-3.jpg" alt="Taman dan bangunan SD Negeri 033 Balikpapan Utara" width="1024" height="768" loading="lazy" /><figcaption>Taman dan bangunan sekolah</figcaption></figure>
+            <figure><img src="/assets/sdn033-dokumentasi-4.jpg" alt="Papan nama SD Negeri 033 Balikpapan Utara" width="1024" height="768" loading="lazy" /><figcaption>Papan nama sekolah</figcaption></figure>
           </div>
-          <p className="source-note">Sumber foto: profil sekolah resmi Kemendikdasmen, NPSN ${SCHOOL.npsn}. Tidak menampilkan foto kegiatan yang kebenaran konteksnya belum diverifikasi.</p>
         </div></section></${React.Fragment}>`;
       }
 
@@ -678,7 +656,7 @@ import {
 
         return html`<div className="wrap"><div className="view">
           <div className="view-head">
-            <div><h1>Simulator Alat IoT &amp; Notifikasi WA Ortu</h1>
+            <div><h1>Simulator Alat IoT & Notifikasi WA Ortu</h1>
               <p>Klik kartu siswa untuk mensimulasikan tap di gerbang. Pesan WhatsApp hanya pratinjau lokal.</p></div>
             <div className="view-head-actions">
               <button type="button" className="btn btn-outline btn-sm" onClick=${onToggleSound} aria-pressed=${String(s.soundOn)}>
@@ -1335,8 +1313,8 @@ export default function App() {
         const onToggleRail = () => patch(prev => ({ railCollapsed: !prev.railCollapsed }));
 
         const storageName = s.publicStats && s.publicStats.storage;
-        const headerEl = html`<${Header} session=${s.session} nav=${nav} loginOpen=${s.loginOpen} apiOnline=${s.apiOnline} storage=${storageName} onTab=${onTab} onLogin=${onLoginOpen} onBack=${onBack} onLogout=${onLogout} onReset=${onReset} />`;
-        const footerEl = html`<${Footer} nav=${nav} tab=${s.tab} onTab=${onTab} apiOnline=${s.apiOnline} storage=${storageName} />`;
+        const headerEl = html`<${Header} session=${s.session} nav=${nav} loginOpen=${s.loginOpen} onTab=${onTab} onLogin=${onLoginOpen} onBack=${onBack} onLogout=${onLogout} onReset=${onReset} />`;
+        const footerEl = html`<${Footer} nav=${nav} tab=${s.tab} onTab=${onTab} />`;
 
         if (!s.session && s.loginOpen) {
           return html`<div className="login-shell">

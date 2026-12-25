@@ -1,7 +1,7 @@
 export const SCHOOL = {
   name: 'SD Negeri 033 Balikpapan Utara',
   short: 'SDN 033 Balikpapan Utara',
-  address: 'Jl.Projakal Km 5,5 Komp.Graha Indah RT 06, Kec. Balikpapan Utara, Kota Balikpapan, Prov. Kalimantan Timur, Kode Pos 76129',
+  address: 'Jl. Projakal Km 5,5, Komp. Graha Indah RT 06, Kec. Balikpapan Utara, Kota Balikpapan, Prov. Kalimantan Timur, Kode Pos 76129',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('-1.19657,116.8523733'),
   sourceName: 'Sekolah Kita Kemendikdasmen',
   sourceUrl: 'https://sekolah.data.kemendikdasmen.go.id/profil-sekolah/E0D66C7E-30F5-E011-9FBA-459A868B66FC',
