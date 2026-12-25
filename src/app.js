@@ -230,7 +230,7 @@ import {
       }
 
       function BrandMark() {
-        return html`<span className="brand-mark" aria-hidden="true"><span className="brand-flag"><span></span><span></span></span><${Icon} name="waves" /></span>`;
+        return html`<span className="brand-mark" aria-hidden="true"><span className="brand-flag"><span></span><span></span></span><span className="brand-code">033</span></span>`;
       }
 
       function StatusBadge(p) {
@@ -276,7 +276,7 @@ import {
         const storageText = !apiOnline
           ? 'localStorage browser'
           : (storage === 'firestore' ? 'Cloud Firestore' : 'data/state.json');
-        return html`<aside data-dark-surface="" className=${'rail' + (collapsed ? ' collapsed' : '')} aria-label="Navigasi ruang kerja">
+        return html`<aside className=${'rail' + (collapsed ? ' collapsed' : '')} aria-label="Navigasi ruang kerja">
           <nav className="rail-group" aria-label="Menu utama">
             <p className="rail-label">Menu ${ROLE_META[role].label}</p>
             ${nav.map(item => html`<button key=${item.id} type="button" className="rail-btn" onClick=${() => onTab(item.id)} aria-current=${tab === item.id ? 'page' : undefined} aria-label=${item.label} title=${collapsed ? item.label : undefined}>
@@ -354,7 +354,7 @@ import {
           </div></div>
         </section>
 
-        <section className="section" style=${{ paddingBottom: 0 }} aria-labelledby="statistik-heading"><div className="wrap">
+        <section className="section data-section" aria-labelledby="statistik-heading"><div className="wrap">
           <div className="section-head"><h2 id="statistik-heading">Data Resmi Sekolah</h2><p>Sumber: <a className="contact-link" href=${SCHOOL.sourceUrl} target="_blank" rel="noopener noreferrer">${SCHOOL.sourceName}</a>, semester ${SCHOOL.semester}</p></div>
           <div className="ledger">
             <${LedgerCell} icon="user" value=${SCHOOL.siswa} label="Total Siswa" note=${SCHOOL.siswaL + ' laki-laki, ' + SCHOOL.siswaP + ' perempuan'} />
@@ -365,39 +365,40 @@ import {
           <p className="source-note">Sampel 15 siswa Kelas 1 sampai 6, UID kartu RFID, dan persentase kehadiran harian adalah data simulasi untuk presentasi.</p>
         </div></section>
 
-        <section className="section" id="profil-sekolah"><div className="wrap"><div className="profile-grid">
-          <div className="panel">
-            <h2>Profil Singkat & Fasilitas</h2>
-            <p className="profile-copy">SD Negeri 033 Balikpapan Utara berstatus Negeri dengan akreditasi ${SCHOOL.akreditasi}, menerapkan ${SCHOOL.kurikulum}, dan menyelenggarakan pembelajaran ${SCHOOL.penyelenggaraan}.</p>
-            <h3 style=${{ marginTop: '20px' }}>Sarana resmi sekolah</h3>
-            <ul className="feature-list">
-              <li><${Icon} name="school" /><span>${SCHOOL.lab} laboratorium IPA (baik), ${SCHOOL.perpustakaan} perpustakaan (rusak ringan)</span></li>
-              <li><${Icon} name="wifi" /><span>Internet ${SCHOOL.internet} dan daya listrik PLN ${SCHOOL.dayaListrik}</span></li>
-              <li><${Icon} name="pin" /><span>Luas tanah ${SCHOOL.luasTanah}, kode pos 76129, koordinat ${SCHOOL.koordinat}</span></li>
-              <li><${Icon} name="shield" /><span>Kualifikasi guru ${SCHOOL.persentaseKualifikasi}, sertifikasi ${SCHOOL.persentaseSertifikasi}, ASN ${SCHOOL.persentasePns}</span></li>
-            </ul>
-          </div>
-          <div className="stack">
-            <div className="panel">
-              <h2>Visi dan Misi</h2>
+        <section className="section profile-section" id="profil-sekolah" aria-labelledby="profil-heading"><div className="wrap">
+          <div className="section-head"><h2 id="profil-heading">Profil Sekolah</h2><p>Identitas, visi–misi, dan kontak resmi</p></div>
+          <div className="profile-grid">
+            <article className="panel info-card">
+              <h3 className="card-title">Profil Singkat & Fasilitas</h3>
+              <p className="profile-copy">SD Negeri 033 Balikpapan Utara berstatus Negeri dengan akreditasi ${SCHOOL.akreditasi}, menerapkan ${SCHOOL.kurikulum}, dan menyelenggarakan pembelajaran ${SCHOOL.penyelenggaraan}.</p>
+              <h4 className="card-subtitle">Sarana resmi sekolah</h4>
+              <ul className="feature-list">
+                <li><${Icon} name="school" /><span>${SCHOOL.lab} laboratorium IPA (baik), ${SCHOOL.perpustakaan} perpustakaan (rusak ringan)</span></li>
+                <li><${Icon} name="wifi" /><span>Internet ${SCHOOL.internet} dan daya listrik PLN ${SCHOOL.dayaListrik}</span></li>
+                <li><${Icon} name="pin" /><span>Luas tanah ${SCHOOL.luasTanah}, kode pos 76129, koordinat ${SCHOOL.koordinat}</span></li>
+                <li><${Icon} name="shield" /><span>Kualifikasi guru ${SCHOOL.persentaseKualifikasi}, sertifikasi ${SCHOOL.persentaseSertifikasi}, ASN ${SCHOOL.persentasePns}</span></li>
+              </ul>
+            </article>
+            <article className="panel info-card">
+              <h3 className="card-title">Visi dan Misi</h3>
               <p className="note-box">Contoh isi untuk prototipe presentasi. Sesuaikan dengan dokumen resmi sekolah.</p>
-              <h3 style=${{ marginTop: '16px' }}>Visi</h3>
-              <p className="profile-copy" style=${{ marginTop: '6px' }}>Menjadi sekolah dasar yang tertib, ramah anak, dan tertata dalam layanan administrasi kehadiran siswa.</p>
-              <h3 style=${{ marginTop: '14px' }}>Misi</h3>
-              <ol style=${{ marginTop: '6px', paddingLeft: '20px', display: 'grid', gap: '6px', fontSize: '14px', color: 'var(--body)' }}>
+              <h4 className="card-subtitle">Visi</h4>
+              <p className="profile-copy">Menjadi sekolah dasar yang tertib, ramah anak, dan tertata dalam layanan administrasi kehadiran siswa.</p>
+              <h4 className="card-subtitle">Misi</h4>
+              <ol className="misi-list">
                 <li>Mencatat kehadiran siswa secara cepat dan tertib di gerbang sekolah.</li>
                 <li>Menyampaikan kabar kehadiran kepada orang tua pada hari yang sama.</li>
                 <li>Menyediakan rekap data yang mudah dibaca guru dan pimpinan sekolah.</li>
               </ol>
-            </div>
-            <div className="panel" aria-labelledby="kontak-heading">
-              <h2 id="kontak-heading">Kontak dan Lokasi</h2>
+            </article>
+            <article className="panel info-card contact-card" aria-labelledby="kontak-heading">
+              <h3 id="kontak-heading" className="card-title">Kontak dan Lokasi</h3>
               <div className="contact-line"><${Icon} name="pin" /><p>${SCHOOL.address}</p></div>
               <div className="contact-line"><${Icon} name="chat" /><p>Email resmi: <a className="contact-link" href=${'mailto:' + SCHOOL.email}>${SCHOOL.email}</a></p></div>
-              <a className="btn btn-outline" style=${{ marginTop: '14px' }} href=${SCHOOL.mapsUrl} target="_blank" rel="noopener noreferrer"><${Icon} name="pin" cls="ic-sm" />Buka lokasi di Google Maps</a>
-            </div>
+              <a className="btn btn-outline" href=${SCHOOL.mapsUrl} target="_blank" rel="noopener noreferrer"><${Icon} name="pin" />Buka lokasi di Google Maps</a>
+            </article>
           </div>
-        </div></div></section>
+        </div></section>
 
         <section className="section documentation-section" aria-labelledby="dokumentasi-heading"><div className="wrap">
           <div className="section-head"><h2 id="dokumentasi-heading">Dokumentasi Sekolah</h2><p>Sumber foto: profil resmi ${SCHOOL.sourceName}</p></div>
@@ -420,20 +421,24 @@ import {
             <header className="login-aside">
               <p className="login-eyebrow">Portal SDN 033</p>
               <h1 id="login-intro">Masuk ke portal</h1>
-              <p className="login-lead">Pilih peran dan akun demo untuk membuka tampilan yang sesuai. Akses ini hanya untuk prototype.</p>
+              <p className="login-lead">Pilih peran dan akun demo untuk membuka tampilan yang sesuai. Akses ini hanya untuk prototipe.</p>
             </header>
             <div className="login-card" aria-labelledby="form-heading">
             <h2 id="form-heading">Pilih akun demo</h2>
-            <p>Akun dipilih otomatis saat peran dipilih.</p>
+            <p>Akun demo terisi otomatis saat peran dipilih.</p>
             <fieldset className="role-grid"><legend className="sr-only">Pilih peran akun</legend>
               ${roleOrder.map(key => {
                 const r = ROLE_META[key];
                 const selected = s.loginRole === key;
                 return html`<label key=${key} className=${'role-option' + (selected ? ' selected' : '')}>
                   <input type="radio" name="login-role" value=${key} checked=${selected} onChange=${() => selectRole(key)} />
-                  <span><span className="role-name"><${Icon} name=${roleIcons[key]} cls="ic-sm" /> ${r.label}</span>
+                  <span className="role-body">
+                    <span className="role-head">
+                      <span className="role-name"><${Icon} name=${roleIcons[key]} cls="ic-sm" /> ${r.label}</span>
+                      <span className="role-cred mono">Demo: ${r.account} / ${r.pass}</span>
+                    </span>
                     <span className="role-desc">${r.scope}</span>
-                    <span className="role-cred mono">Akun demo: ${r.account} / ${r.pass}</span></span>
+                  </span>
                 </label>`;
               })}
             </fieldset>
@@ -445,9 +450,9 @@ import {
                 </select>
               </div>` : ''}
               <div className="field"><label htmlFor="login-user">Username</label>
-                <input id="login-user" className="input mono" type="text" autoComplete="username" value=${s.loginUser} onInput=${e => patch({ loginUser: e.target.value, loginError: '' })} /></div>
+                <input id="login-user" className="input" type="text" autoComplete="username" autoCapitalize="none" spellCheck="false" value=${s.loginUser} onInput=${e => patch({ loginUser: e.target.value, loginError: '' })} /></div>
               <div className="field"><label htmlFor="login-pass">Password</label>
-                <input id="login-pass" className="input mono" type="password" autoComplete="current-password" value=${s.loginPass} onInput=${e => patch({ loginPass: e.target.value, loginError: '' })} /></div>
+                <input id="login-pass" className="input" type="password" autoComplete="current-password" value=${s.loginPass} onInput=${e => patch({ loginPass: e.target.value, loginError: '' })} /></div>
               ${s.loginError ? html`<p className="login-error" role="alert">${s.loginError}</p>` : ''}
               <div className="login-actions">
                 <button type="submit" className="btn btn-accent" disabled=${s.loginBusy}><${Icon} name="lock" />${s.loginBusy ? 'Memeriksa...' : 'Masuk'}</button>
@@ -573,8 +578,8 @@ import {
               <div className="donut-row">
                 <svg width="148" height="148" viewBox="0 0 152 152" role="img" aria-label=${'Kehadiran ' + sum.rate + ' persen dari ' + sum.total + ' siswa'}>
                   <circle cx="76" cy="76" r="56" fill="none" stroke="#EDF2F6" strokeWidth="20"></circle>${arcs}
-                  <text x="76" y="72" textAnchor="middle" fill="#061728" fontSize="28" fontWeight="800" fontFamily="inherit">${sum.rate}%</text>
-                  <text x="76" y="92" textAnchor="middle" fill="#475A6E" fontSize="11" fontWeight="700" fontFamily="inherit">sudah hadir</text>
+                  <text x="76" y="72" textAnchor="middle" fill="#12395C" fontSize="27" fontWeight="700" fontFamily="inherit">${sum.rate}%</text>
+                  <text x="76" y="91" textAnchor="middle" fill="#5B6B7D" fontSize="11" fontWeight="600" fontFamily="inherit">sudah hadir</text>
                 </svg>
                 <ul className="legend">${segments.map(seg => html`<li key=${seg.label}><span className="legend-name"><span className="legend-sq" style=${{ background: seg.color }} aria-hidden="true"></span>${seg.label}</span><span className="legend-val tabular">${seg.value}</span></li>`)}</ul>
               </div>
@@ -587,7 +592,7 @@ import {
 
           <section className="panel" aria-labelledby="tabel-heading">
             <div className="section-head" style=${{ marginBottom: 0 }}><h2 id="tabel-heading">${isGuru ? 'Tabel Rincian Kelas' : 'Tabel Rekap Absensi'}</h2><p className="tabular">Menampilkan ${rows.length} dari ${s.students.length} siswa</p></div>
-            <div className="filters">
+            <div className=${'filters' + (isGuru ? ' filters-guru' : '')}>
               <div className="field"><label htmlFor="cari-siswa">Cari nama, NISN${isGuru ? '' : ', atau UID'}</label>
                 <div className="search-wrap"><${Icon} name="search" />
                   <input id="cari-siswa" className="input" type="search" value=${s.search} onInput=${e => patch({ search: e.target.value })} placeholder=${isGuru ? 'Contoh: Aisyah atau 0078123456' : 'Contoh: Aisyah atau E2:80:11:60'} /></div></div>
@@ -748,7 +753,7 @@ import {
           <div className="view-head">
             <div><h1>Surat Sakit dan Izin Siswa</h1>
               <p>Daftar keterangan siswa berstatus Izin/Sakit. Pilih kelas, lalu buka isi surat untuk membacanya.</p></div>
-            <div className="field" style=${{ minWidth: '180px' }}><label htmlFor="filter-kelas-surat">Filter kelas</label>
+            <div className="field view-head-filter"><label htmlFor="filter-kelas-surat">Filter kelas</label>
               <select id="filter-kelas-surat" className="select" value=${s.noteGrade} onChange=${e => patch({ noteGrade: e.target.value })}>
                 <option value="all">Semua kelas</option>
                 ${[1, 2, 3, 4, 5, 6].map(g => html`<option key=${g} value=${String(g)}>Kelas ${g}</option>`)}
