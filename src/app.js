@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import htm from 'htm';
 import {
-  SCHOOL, STATUS_META, ONTIME_TIMES, LATE_TIMES, ROLE_META, PARENT_DEMOS,
+  SCHOOL, STATUS_META, ROLE_META, PARENT_DEMOS,
+  DEFAULT_JADWAL, normalizeTime, scheduleOrDefault, simulateTapTime,
+  classLabel, sectionsForGrade, clockToMinutes,
   cloneInitial, buildWaMessage
 } from './data.js';
 
@@ -113,9 +115,12 @@ import {
             return merged;
           });
           const logs = Array.isArray(d.logs) ? d.logs : [];
+          const schedule = scheduleOrDefault(d);
           return {
             students,
-            mode: d.mode === 'late' ? 'late' : 'ontime',
+            mode: (d.mode === 'late' || d.mode === 'pulang') ? d.mode : 'ontime',
+            jamMasuk: schedule.jamMasuk,
+            jamPulang: schedule.jamPulang,
             soundOn: typeof d.soundOn === 'boolean' ? d.soundOn : true,
             reader: d.reader || null,
             messages: Array.isArray(d.messages) ? d.messages : [],
@@ -129,8 +134,8 @@ import {
       function persistLocalState(d) {
         try {
           window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
-            students: d.students, mode: d.mode, soundOn: d.soundOn,
-            reader: d.reader, messages: d.messages, logs: d.logs,
+            students: d.students, mode: d.mode, jamMasuk: d.jamMasuk, jamPulang: d.jamPulang,
+            soundOn: d.soundOn, reader: d.reader, messages: d.messages, logs: d.logs,
             seq: Number.isFinite(d.seq) ? d.seq : 0,
             noteSeq: Number.isFinite(d.noteSeq) ? d.noteSeq : 0
           }));
@@ -207,7 +212,9 @@ import {
           const now = ctx.currentTime;
           const tones = status === 'terlambat'
             ? [[660, 0, 0.09], [520, 0.12, 0.12]]
-            : [[880, 0, 0.10]];
+            : status === 'pulang'
+              ? [[587, 0, 0.08], [784, 0.10, 0.12]]
+              : [[880, 0, 0.10]];
           tones.forEach(function (t) {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -615,33 +622,100 @@ import {
       }
 
       function LedLamp(p) {
-        const onClass = p.tone === 'green' ? 'lamp-green-on' : p.tone === 'amber' ? 'lamp-amber-on' : 'lamp-standby-on';
-        const offClass = p.tone === 'green' ? 'lamp-green-off' : p.tone === 'amber' ? 'lamp-amber-off' : 'lamp-standby';
+        const onClass = p.tone === 'green'
+          ? 'lamp-green-on'
+          : p.tone === 'amber'
+            ? 'lamp-amber-on'
+            : p.tone === 'blue'
+              ? 'lamp-blue-on'
+              : 'lamp-standby-on';
+        const offClass = p.tone === 'green'
+          ? 'lamp-green-off'
+          : p.tone === 'amber'
+            ? 'lamp-amber-off'
+            : p.tone === 'blue'
+              ? 'lamp-blue-off'
+              : 'lamp-standby';
         return html`<span className=${'lamp' + (p.active ? ' on' : '')}><span className=${'lamp-dot ' + (p.active ? onClass : offClass)} aria-hidden="true"></span>${p.label}</span>`;
       }
 
-      function Simulator({ s, patch, onTap, onToggleSound, onMode }) {
+      function Simulator({ s, patch, onTap, onToggleSound, onMode, onScheduleField, onSaveSchedule, onResetSchedule }) {
         const r = s.reader;
         const ledState = r ? r.status : 'standby';
         const ledLabel = r
-          ? (r.status === 'hadir' ? 'Hijau, tap berhasil tepat waktu' : 'Kuning, tap terlambat')
+          ? (r.status === 'hadir'
+            ? 'Hijau, tap berhasil tepat waktu'
+            : r.status === 'pulang'
+              ? 'Biru, tap pulang tercatat'
+              : 'Kuning, tap terlambat')
           : 'Standby, menunggu kartu';
         const lcd = r
-          ? html`<div className="lcd-top"><span className="lcd-kicker">Kartu terbaca</span><span className="lcd-time mono">${r.time} WITA</span></div>
+          ? html`<div className="lcd-top"><span className="lcd-kicker">${r.status === 'pulang' ? 'Tap pulang terbaca' : 'Kartu terbaca'}</span><span className="lcd-time mono">${r.time} WITA</span></div>
               <p className="lcd-name">${r.name}</p>
-              <div className="lcd-bottom"><span>Kelas ${r.grade} · <span className="mono">${r.uid}</span></span>
+              <div className="lcd-bottom"><span>Kelas ${classLabel(r)} · <span className="mono">${r.uid}</span></span>
                 <span className=${'lcd-tag ' + r.status}>${STATUS_META[r.status].detail}</span></div>`
           : html`<div className="lcd-idle"><strong>Siap membaca kartu</strong><span>Pilih kartu pelajar virtual di bawah untuk memulai tap.</span></div>`;
 
+        const schedule = scheduleOrDefault(s);
+        const draft = s.scheduleDraft || schedule;
+        const draftMasuk = draft.jamMasuk || '';
+        const draftPulang = draft.jamPulang || '';
+        const normDraftMasuk = normalizeTime(draftMasuk);
+        const normDraftPulang = normalizeTime(draftPulang);
+        const scheduleDirty = normDraftMasuk !== schedule.jamMasuk || normDraftPulang !== schedule.jamPulang;
+        const isDefaultSchedule = schedule.jamMasuk === DEFAULT_JADWAL.jamMasuk && schedule.jamPulang === DEFAULT_JADWAL.jamPulang;
+        const invertedSchedule = Boolean(normDraftMasuk && normDraftPulang && clockToMinutes(normDraftPulang) <= clockToMinutes(normDraftMasuk));
+        const errorMasuk = Boolean(s.scheduleError && s.scheduleError.indexOf('masuk') !== -1);
+        const errorPulang = Boolean(s.scheduleError && s.scheduleError.indexOf('pulang') !== -1);
+        const lateModeDesc = clockToMinutes(schedule.jamPulang) > clockToMinutes(schedule.jamMasuk)
+          ? 'Setelah ' + schedule.jamMasuk + ' s.d. ' + schedule.jamPulang + ' WITA, LED kuning'
+          : 'Setelah ' + schedule.jamMasuk + ' WITA, LED kuning';
+
         const simFilter = s.simFilter || 'all';
-        const cards = s.students.filter(st => simFilter === 'all' || st.status === simFilter);
+        const simGrade = s.simGrade || 'all';
+        const simSection = s.simSection || 'all';
+        const gradeSections = simGrade === 'all' ? [] : sectionsForGrade(s.students, simGrade);
+        const effectiveSection = gradeSections.includes(simSection) ? simSection : 'all';
+
+        const classSummary = [1, 2, 3, 4, 5, 6].map(function (grade) {
+          const rows = s.students.filter(function (st) {
+            return st.grade === grade && (simGrade !== String(grade) || effectiveSection === 'all' || st.section === effectiveSection);
+          });
+          const count = { hadir: 0, terlambat: 0, izin: 0, belum: 0 };
+          rows.forEach(function (st) { if (count[st.status] !== undefined) count[st.status] += 1; });
+          const allGradeRows = s.students.filter(function (st) { return st.grade === grade; });
+          return { grade: grade, total: rows.length, allTotal: allGradeRows.length, count: count };
+        });
+
+        const scopedByGrade = s.students.filter(function (st) {
+          const matchGrade = simGrade === 'all' || String(st.grade) === simGrade;
+          const matchSection = simGrade === 'all' || effectiveSection === 'all' || st.section === effectiveSection;
+          return matchGrade && matchSection;
+        });
+        const cards = scopedByGrade.filter(function (st) { return simFilter === 'all' || st.status === simFilter; });
         const simChips = [
-          ['all', 'Semua', s.students.length],
-          ['belum', 'Belum Absen', s.students.filter(st => st.status === 'belum').length],
-          ['hadir', 'Hadir', s.students.filter(st => st.status === 'hadir').length],
-          ['terlambat', 'Terlambat', s.students.filter(st => st.status === 'terlambat').length],
-          ['izin', 'Izin/Sakit', s.students.filter(st => st.status === 'izin').length]
+          ['all', 'Semua status', scopedByGrade.length],
+          ['belum', 'Belum Absen', scopedByGrade.filter(st => st.status === 'belum').length],
+          ['hadir', 'Hadir', scopedByGrade.filter(st => st.status === 'hadir').length],
+          ['terlambat', 'Terlambat', scopedByGrade.filter(st => st.status === 'terlambat').length],
+          ['izin', 'Izin/Sakit', scopedByGrade.filter(st => st.status === 'izin').length]
         ];
+        const classGroups = classSummary
+          .filter(function (c) { return simGrade === 'all' || String(c.grade) === simGrade; })
+          .map(function (c) {
+            const rows = cards
+              .filter(function (st) { return st.grade === c.grade; })
+              .sort(function (a, b) { return String(a.section || '').localeCompare(String(b.section || '')); });
+            return { info: c, rows: rows };
+          })
+          .filter(function (group) { return group.rows.length > 0; });
+
+        const formatCardStatus = st => {
+          const base = st.status === 'belum'
+            ? 'Belum absen'
+            : (st.time ? STATUS_META[st.status].label + ' ' + st.time : STATUS_META[st.status].label);
+          return st.checkoutTime ? base + ' · Pulang ' + st.checkoutTime : base;
+        };
 
         const waBody = s.messages.length === 0
           ? html`<div className="wa-empty"><${Icon} name="chat" /><strong>Belum ada notifikasi</strong>
@@ -655,23 +729,61 @@ import {
         const logBody = s.logs.length === 0
           ? html`<p className="note-box">Belum ada aktivitas tap pada sesi ini. Tap kartu siswa untuk mencatat log.</p>`
           : html`<ul className="log-list">${s.logs.map(l => html`<li key=${l.id} className="log-item"><div>
-              <p className="log-name">${l.name}</p><p className="log-meta">Kelas ${l.grade} · <span className="mono">${l.uid}</span></p>
+              <p className="log-name">${l.name}</p><p className="log-meta">Kelas ${classLabel(l)} · <span className="mono">${l.uid}</span></p>
               <p className="log-meta">WA: ${l.parent}</p></div>
               <div className="log-right"><${StatusBadge} status=${l.status} /><p className="log-time mono">${l.time} WITA</p></div></li>`)}</ul>`;
 
         return html`<div className="wrap"><div className="view">
           <div className="view-head">
             <div><h1>Simulator Alat IoT & Notifikasi WA Ortu</h1>
-              <p>Klik kartu siswa untuk mensimulasikan tap di gerbang. Pesan WhatsApp hanya pratinjau lokal.</p></div>
+              <p>Atur jam masuk dan jam pulang, lalu klik kartu siswa untuk mensimulasikan tap di gerbang. Pesan WhatsApp hanya pratinjau lokal.</p></div>
             <div className="view-head-actions">
               <button type="button" className="btn btn-outline btn-sm" onClick=${onToggleSound} aria-pressed=${String(s.soundOn)}>
                 <${Icon} name=${s.soundOn ? 'volume' : 'mute'} cls="ic-sm" />Suara beep: ${s.soundOn ? 'Aktif' : 'Nonaktif'}</button>
             </div>
           </div>
+
+          <section className="panel schedule-panel" aria-labelledby="schedule-heading">
+            <div className="schedule-copy">
+              <h2 id="schedule-heading"><${Icon} name="clock" cls="ic-sm" />Jadwal Masuk & Pulang</h2>
+              <p className="panel-sub" id="sim-jadwal-hint">Isi bebas format 24 jam (HH:MM). Berlaku untuk tap masuk, terlambat, dan pulang.</p>
+            </div>
+            <form className="schedule-form" noValidate onSubmit=${e => { e.preventDefault(); onSaveSchedule(); }}>
+              <div className="schedule-field">
+                <label htmlFor="sim-jam-masuk">Jam masuk</label>
+                <div className="time-control">
+                  <input id="sim-jam-masuk" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="07:15" value=${draftMasuk} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamMasuk', e.target.value)} aria-invalid=${String(errorMasuk)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
+                  <span className="time-unit" aria-hidden="true">WITA</span>
+                </div>
+              </div>
+              <div className="schedule-field">
+                <label htmlFor="sim-jam-pulang">Jam pulang</label>
+                <div className="time-control">
+                  <input id="sim-jam-pulang" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="12:00" value=${draftPulang} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamPulang', e.target.value)} aria-invalid=${String(errorPulang)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
+                  <span className="time-unit" aria-hidden="true">WITA</span>
+                </div>
+              </div>
+              <div className="schedule-actions">
+                <button type="submit" className="btn btn-primary schedule-save" disabled=${s.scheduleBusy}>
+                  <${Icon} name="check" cls="ic-sm" />${s.scheduleBusy ? 'Menyimpan...' : 'Simpan jadwal'}</button>
+                <button type="button" className="btn btn-outline btn-sm" disabled=${s.scheduleBusy || (isDefaultSchedule && !scheduleDirty)} onClick=${onResetSchedule} title="Kembalikan ke jadwal default 07:15 dan 12:00" aria-label="Kembalikan jadwal ke Default 07:15 dan 12:00">
+                  Default</button>
+              </div>
+            </form>
+            ${invertedSchedule ? html`<p className="schedule-hint" role="status">Catatan: jam pulang sama atau lebih awal dari jam masuk. Tetap diizinkan untuk jadwal khusus.</p>` : ''}
+            ${s.scheduleError
+              ? html`<p id="sim-jadwal-error" className="schedule-feedback is-error" role="alert">${s.scheduleError}</p>`
+              : s.scheduleSuccess
+                ? html`<p className="schedule-feedback is-ok" role="status">${s.scheduleSuccess}</p>`
+                : html`<p className="schedule-feedback">${scheduleDirty
+                  ? 'Ada perubahan belum disimpan. Klik Simpan jadwal untuk menerapkan.'
+                  : 'Aktif: masuk ' + schedule.jamMasuk + ' WITA, pulang ' + schedule.jamPulang + ' WITA.'}</p>`}
+          </section>
+
           <div className="sim-grid">
             <div className="stack">
               <section className="panel" aria-labelledby="reader-heading">
-                <div className="panel-head"><h2 id="reader-heading">Terminal Reader RFID Gerbang</h2><span className="panel-sub">Batas tepat waktu 07:15 WITA</span></div>
+                <div className="panel-head"><h2 id="reader-heading">Terminal Reader RFID Gerbang</h2><span className="panel-sub tabular">Masuk ${schedule.jamMasuk} · Pulang ${schedule.jamPulang} WITA</span></div>
                 <div className=${s.flashKey > 0 ? 'tap-flash' : ''} key=${'flash-' + s.flashKey}>
                   <div className="device-housing" data-dark-surface="">
                     <div className="device-top"><span className="device-brand"><${Icon} name="wifi" cls="ic-sm" />SDN 033 RFID READER</span>
@@ -679,6 +791,7 @@ import {
                         <${LedLamp} active=${ledState === 'standby'} tone="slate" label="Standby" />
                         <${LedLamp} active=${ledState === 'hadir'} tone="green" label="Berhasil" />
                         <${LedLamp} active=${ledState === 'terlambat'} tone="amber" label="Terlambat" />
+                        <${LedLamp} active=${ledState === 'pulang'} tone="blue" label="Pulang" />
                       </div>
                     </div>
                     <div className="lcd">${lcd}</div>
@@ -686,32 +799,70 @@ import {
                     <p className="device-foot" aria-live="polite">Indikator: ${ledLabel}</p>
                   </div>
                 </div>
-                <fieldset className="mode-grid" style=${{ marginTop: '14px' }}><legend className="sr-only">Pilih mode waktu simulasi</legend>
+                <fieldset className="mode-grid mode-grid-3" style=${{ marginTop: '14px' }}><legend className="sr-only">Pilih mode waktu simulasi</legend>
                   <label className=${'mode-label' + (s.mode === 'ontime' ? ' selected' : '')}>
                     <input type="radio" name="mode-waktu" value="ontime" checked=${s.mode === 'ontime'} onChange=${() => onMode('ontime')} />
-                    <span><span className="mode-title">Mode Tepat Waktu</span><span className="mode-desc">Sebelum 07:15 WITA, LED hijau</span></span></label>
+                    <span><span className="mode-title">Mode Tepat Waktu</span><span className="mode-desc">Sebelum ${schedule.jamMasuk} WITA, LED hijau</span></span></label>
                   <label className=${'mode-label' + (s.mode === 'late' ? ' selected' : '')}>
                     <input type="radio" name="mode-waktu" value="late" checked=${s.mode === 'late'} onChange=${() => onMode('late')} />
-                    <span><span className="mode-title">Mode Terlambat</span><span className="mode-desc">Setelah 07:15 WITA, LED kuning</span></span></label>
+                    <span><span className="mode-title">Mode Terlambat</span><span className="mode-desc">${lateModeDesc}</span></span></label>
+                  <label className=${'mode-label' + (s.mode === 'pulang' ? ' selected' : '')}>
+                    <input type="radio" name="mode-waktu" value="pulang" checked=${s.mode === 'pulang'} onChange=${() => onMode('pulang')} />
+                    <span><span className="mode-title">Mode Pulang</span><span className="mode-desc">Sekitar ${schedule.jamPulang} WITA, LED biru</span></span></label>
                 </fieldset>
               </section>
 
               <section className="panel" aria-labelledby="kartu-heading">
-                <div className="panel-head"><h2 id="kartu-heading">Kartu ID Siswa Virtual</h2><p className="panel-sub tabular">${cards.length} kartu ditampilkan</p></div>
-                <div className="chip-row">${simChips.map(c => html`<button key=${c[0]} type="button" className="chip-btn" onClick=${() => patch({ simFilter: c[0] })} aria-pressed=${String(simFilter === c[0])}>${c[1]} (${c[2]})</button>`)}</div>
+                <div className="panel-head"><h2 id="kartu-heading">Kartu ID Siswa Virtual</h2><p className="panel-sub tabular" aria-live="polite">${cards.length} kartu ditampilkan</p></div>
+                <div className="sim-filter-block">
+                  <span className="sim-filter-label" id="sim-kelas-label">Kategori kelas</span>
+                  <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-kelas-label">
+                    <button type="button" className="chip-btn" onClick=${() => patch({ simGrade: 'all', simSection: 'all' })} aria-pressed=${String(simGrade === 'all')}>Semua (${s.students.length})</button>
+                    ${classSummary.map(c => html`<button key=${c.grade} type="button" className="chip-btn" onClick=${() => patch({ simGrade: String(c.grade), simSection: 'all' })} aria-pressed=${String(simGrade === String(c.grade))}>Kelas ${c.grade} (${c.allTotal})</button>`)}
+                  </div>
+                </div>
+                ${simGrade !== 'all' ? html`<div className="sim-filter-block">
+                  <span className="sim-filter-label" id="sim-rombel-label">Pembagian kelas ${simGrade}</span>
+                  <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-rombel-label">
+                    <button type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: 'all' })} aria-pressed=${String(effectiveSection === 'all')}>Semua ${simGrade} (${s.students.filter(st => String(st.grade) === simGrade).length})</button>
+                    ${gradeSections.map(sec => {
+                      const secCount = s.students.filter(st => String(st.grade) === simGrade && st.section === sec).length;
+                      return html`<button key=${sec} type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: sec })} aria-pressed=${String(effectiveSection === sec)}>Kelas ${simGrade}${sec} (${secCount})</button>`;
+                    })}
+                  </div>
+                </div>` : html`<p className="sim-filter-helper">Pilih Kelas 1 sampai 6 untuk memfilter pembagian kelas (misalnya 2A, 2B, 2C).</p>`}
+                <div className="sim-filter-block sim-filter-divider">
+                  <span className="sim-filter-label" id="sim-status-label">Status kehadiran</span>
+                  <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-status-label">
+                    ${simChips.map(c => html`<button key=${c[0]} type="button" className="chip-btn" onClick=${() => patch({ simFilter: c[0] })} aria-pressed=${String(simFilter === c[0])}>${c[1]} (${c[2]})</button>`)}
+                  </div>
+                </div>
                 ${cards.length === 0
-                  ? html`<div className="empty-state"><${Icon} name="card" /><strong>Tidak ada siswa pada filter status ini</strong>
-                      <p>Pilih status lain atau tampilkan semua kartu siswa.</p>
-                      <button type="button" className="btn btn-outline btn-sm" style=${{ marginTop: '12px' }} onClick=${() => patch({ simFilter: 'all' })}>Tampilkan semua</button></div>`
-                  : html`<div className="cards-grid">${cards.map(st => html`<button key=${st.id} type="button" className=${'id-card st-' + st.status} onClick=${() => onTap(st.id)}>
-                    <span className="id-card-top"><span>SDN 033 BALIKPAPAN UTARA</span><${Icon} name="waves" /></span>
-                    <span><span className="id-name">${st.name}</span>
-                      <span className="id-sub">Kelas ${st.grade} · ${st.status === 'belum'
-                        ? 'Belum absen'
-                        : (st.time ? STATUS_META[st.status].label + ' ' + st.time : STATUS_META[st.status].label)}</span></span>
-                    <span className="id-card-foot"><span className="id-uid mono">${st.uid}</span>
-                      <span className="id-tap"><${Icon} name="tap" />Tap</span></span>
-                  </button>`)}</div>`}
+                  ? html`<div className="empty-state"><${Icon} name="card" /><strong>Tidak ada siswa pada filter ini</strong>
+                      <p>Pilih kelas, pembagian kelas, atau status lain, atau tampilkan semua kartu siswa.</p>
+                      <button type="button" className="btn btn-outline btn-sm" style=${{ marginTop: '12px' }} onClick=${() => patch({ simFilter: 'all', simGrade: 'all', simSection: 'all' })}>Tampilkan semua</button></div>`
+                  : html`<div className="class-groups">${classGroups.map(group => html`
+                      <section key=${group.info.grade} className="class-group" aria-labelledby=${'sim-kelas-' + group.info.grade + '-heading'}>
+                        <div className="class-group-head">
+                          <div className="class-group-title">
+                            <h3 id=${'sim-kelas-' + group.info.grade + '-heading'}>Kelas ${group.info.grade}${effectiveSection !== 'all' ? effectiveSection : ''}</h3>
+                            <span className="class-total tabular">${group.info.total} siswa</span>
+                          </div>
+                          <p className="class-breakdown" aria-label=${'Pembagian Kelas ' + group.info.grade + ': hadir ' + group.info.count.hadir + ', terlambat ' + group.info.count.terlambat + ', izin atau sakit ' + group.info.count.izin + ', belum absen ' + group.info.count.belum}>
+                            <span className="cb cb-hadir">Hadir <strong className="tabular">${group.info.count.hadir}</strong></span>
+                            <span className="cb cb-terlambat">Terlambat <strong className="tabular">${group.info.count.terlambat}</strong></span>
+                            <span className="cb cb-izin">Izin/Sakit <strong className="tabular">${group.info.count.izin}</strong></span>
+                            <span className="cb cb-belum">Belum <strong className="tabular">${group.info.count.belum}</strong></span>
+                          </p>
+                        </div>
+                        <div className="cards-grid">${group.rows.map(st => html`<button key=${st.id} type="button" className=${'id-card st-' + st.status} onClick=${() => onTap(st.id)}>
+                          <span className="id-card-top"><span>SDN 033 · KELAS ${classLabel(st)}</span><${Icon} name="waves" /></span>
+                          <span><span className="id-name">${st.name}</span>
+                            <span className="id-sub">Kelas ${classLabel(st)} · ${formatCardStatus(st)}</span></span>
+                          <span className="id-card-foot"><span className="id-uid mono">${st.uid}</span>
+                            <span className="id-tap"><${Icon} name="tap" />Tap</span></span>
+                        </button>`)}</div>
+                      </section>`)}</div>`}
               </section>
             </div>
 
@@ -855,6 +1006,12 @@ export default function App() {
           loading: true,
           students: cloneInitial(),
           mode: 'ontime',
+          jamMasuk: DEFAULT_JADWAL.jamMasuk,
+          jamPulang: DEFAULT_JADWAL.jamPulang,
+          scheduleDraft: null,
+          scheduleError: '',
+          scheduleSuccess: '',
+          scheduleBusy: false,
           soundOn: true,
           reader: null,
           messages: [],
@@ -879,6 +1036,8 @@ export default function App() {
           flashKey: 0,
           railCollapsed: false,
           simFilter: 'all',
+          simGrade: 'all',
+          simSection: 'all',
           loginRole: initSession ? initSession.role : 'admin',
           loginParentId: initSession && initSession.parentId ? initSession.parentId : PARENT_DEMOS[0].studentId,
           loginUser: 'admin',
@@ -958,7 +1117,8 @@ export default function App() {
           patch({
             session: null, tab: 'beranda', loginOpen: true,
             loginError: message || 'Sesi berakhir atau server dimuat ulang. Silakan masuk kembali.',
-            loginErrorAt: Date.now(), actionNotice: '', noteBusy: false, loginBusy: false
+            loginErrorAt: Date.now(), actionNotice: '', noteBusy: false, loginBusy: false,
+            scheduleBusy: false, scheduleDraft: null, scheduleError: '', scheduleSuccess: ''
           });
           apiRequest('/public').then(pub => patch({ publicStats: pub, apiOnline: true })).catch(() => patch({ apiOnline: false, publicStats: null }));
         };
@@ -974,7 +1134,7 @@ export default function App() {
 
         const onTab = tab => {
           if (!nav.some(item => item.id === tab)) return;
-          patch({ tab: tab, actionNotice: '', noteSuccess: '' });
+          patch({ tab: tab, actionNotice: '', noteSuccess: '', scheduleError: '', scheduleSuccess: '' });
           window.scrollTo({ top: 0, behavior: 'auto' });
         };
 
@@ -1005,7 +1165,8 @@ export default function App() {
               session: data.session, publicStats: data.public, apiOnline: true,
               tab: defaultTab(data.session.role), loginOpen: false, loginBusy: false,
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
-              filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '', actionNotice: ''
+              filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '', actionNotice: '',
+              simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false
             }));
             window.scrollTo({ top: 0, behavior: 'auto' });
           } catch (err) {
@@ -1018,11 +1179,14 @@ export default function App() {
             if (s.loginRole === 'ortu') session.parentId = s.loginParentId;
             persistApiSession(Object.assign({ token: 'offline' }, session));
             patch(Object.assign({}, local || {
-              students: cloneInitial(), mode: 'ontime', soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0
+              students: cloneInitial(), mode: 'ontime',
+              jamMasuk: DEFAULT_JADWAL.jamMasuk, jamPulang: DEFAULT_JADWAL.jamPulang,
+              soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0
             }, {
               session, apiOnline: false, publicStats: null, tab: defaultTab(session.role), loginOpen: false, loginBusy: false,
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
               filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '',
+              simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
               actionNotice: 'Masuk dalam mode offline: data disimpan sementara di localStorage browser.', actionTone: 'info'
             }));
             window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1039,6 +1203,7 @@ export default function App() {
             loginParentId: PARENT_DEMOS[0].studentId, loginUser: ROLE_META.admin.account,
             loginPass: ROLE_META.admin.pass, loginError: '', loginErrorAt: 0, loginBusy: false,
             search: '', filterGrade: 'all', filterStatus: 'all', noteGrade: 'all', openNotes: {},
+            simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
             noteError: '', noteSuccess: '', actionNotice: ''
           });
           apiRequest('/public')
@@ -1048,25 +1213,33 @@ export default function App() {
         };
 
         const localTap = student => {
-          const status = s.mode === 'ontime' ? 'hadir' : 'terlambat';
-          const times = s.mode === 'ontime' ? ONTIME_TIMES : LATE_TIMES;
+          const isCheckout = s.mode === 'pulang';
+          const status = isCheckout ? 'pulang' : (s.mode === 'ontime' ? 'hadir' : 'terlambat');
           const seq = Number.isFinite(s.seq) ? s.seq : s.logs.length;
-          const time = times[(student.id + seq) % times.length];
+          const time = simulateTapTime(s.mode, s, student.id, seq);
           const entryId = Date.now() + '-' + student.id + '-' + seq;
           const students = s.students.map(st => {
             if (st.id !== student.id) return st;
+            if (isCheckout) {
+              return Object.assign({}, st, { checkoutTime: time, waStatus: 'terkirim' });
+            }
             const updated = Object.assign({}, st, { time: time, status: status, waStatus: 'terkirim' });
+            delete updated.checkoutTime;
             delete updated.note;
             return updated;
           });
-          const reader = { studentId: student.id, name: student.name, grade: student.grade, uid: student.uid, time: time, status: status };
+          const reader = {
+            studentId: student.id, name: student.name, grade: student.grade,
+            section: student.section || '', uid: student.uid, time: time, status: status
+          };
           const messages = s.messages.concat([{
             id: entryId, studentId: student.id, name: student.name, grade: student.grade,
-            parent: student.parent, wa: student.wa, status: status, time: time,
+            section: student.section || '', parent: student.parent, wa: student.wa, status: status, time: time,
             text: buildWaMessage(student, status, time)
           }]);
           const logs = [{
-            id: entryId, name: student.name, grade: student.grade, uid: student.uid,
+            id: entryId, name: student.name, grade: student.grade,
+            section: student.section || '', uid: student.uid,
             status: status, time: time, parent: student.parent
           }].concat(s.logs);
           const update = { students, reader, messages, logs, seq: seq + 1, flashKey: s.flashKey + 1 };
@@ -1128,12 +1301,87 @@ export default function App() {
           persistLocalState(Object.assign({}, s, { mode }));
         };
 
+        const onScheduleField = (field, value) => {
+          if (role !== 'admin') return;
+          patch(prev => {
+            const base = prev.scheduleDraft || { jamMasuk: prev.jamMasuk, jamPulang: prev.jamPulang };
+            return {
+              scheduleDraft: Object.assign({}, base, { [field]: value }),
+              scheduleError: '', scheduleSuccess: ''
+            };
+          });
+        };
+
+        const onSaveSchedule = async () => {
+          if (role !== 'admin' || s.scheduleBusy) return;
+          const draft = s.scheduleDraft || { jamMasuk: s.jamMasuk, jamPulang: s.jamPulang };
+          const jamMasuk = normalizeTime(draft.jamMasuk);
+          if (!jamMasuk) {
+            patch({ scheduleError: 'Jam masuk harus memakai format 24 jam HH:MM, misalnya 07:15.', scheduleSuccess: '' });
+            return;
+          }
+          const jamPulang = normalizeTime(draft.jamPulang);
+          if (!jamPulang) {
+            patch({ scheduleError: 'Jam pulang harus memakai format 24 jam HH:MM, misalnya 12:00.', scheduleSuccess: '' });
+            return;
+          }
+          patch({ scheduleBusy: true, scheduleError: '', scheduleSuccess: '' });
+          if (s.apiOnline) {
+            try {
+              const data = await apiRequest('/settings', { method: 'PATCH', body: JSON.stringify({ jamMasuk, jamPulang }) });
+              patch(Object.assign({}, data.state, {
+                publicStats: data.public, scheduleDraft: null, scheduleBusy: false,
+                scheduleError: '', scheduleSuccess: 'Jadwal disimpan: masuk ' + jamMasuk + ' WITA, pulang ' + jamPulang + ' WITA.',
+                actionNotice: ''
+              }));
+              return;
+            } catch (err) {
+              if (err.status === 401) { handleSessionExpired(err.message); return; }
+              if (!isNetworkError(err)) { patch({ scheduleBusy: false, scheduleError: err.message, scheduleSuccess: '' }); return; }
+              switchOffline();
+            }
+          }
+          persistLocalState(Object.assign({}, s, { jamMasuk, jamPulang }));
+          patch({
+            jamMasuk, jamPulang, scheduleDraft: null, scheduleBusy: false,
+            scheduleError: '', scheduleSuccess: 'Jadwal disimpan di mode offline: masuk ' + jamMasuk + ' WITA, pulang ' + jamPulang + ' WITA.'
+          });
+        };
+
+        const onResetSchedule = async () => {
+          if (role !== 'admin' || s.scheduleBusy) return;
+          const { jamMasuk, jamPulang } = DEFAULT_JADWAL;
+          patch({ scheduleBusy: true, scheduleError: '', scheduleSuccess: '' });
+          if (s.apiOnline) {
+            try {
+              const data = await apiRequest('/settings', { method: 'PATCH', body: JSON.stringify({ jamMasuk, jamPulang }) });
+              patch(Object.assign({}, data.state, {
+                publicStats: data.public, scheduleDraft: null, scheduleBusy: false,
+                scheduleError: '', scheduleSuccess: 'Jadwal dikembalikan ke default: masuk ' + jamMasuk + ' WITA, pulang ' + jamPulang + ' WITA.',
+                actionNotice: ''
+              }));
+              return;
+            } catch (err) {
+              if (err.status === 401) { handleSessionExpired(err.message); return; }
+              if (!isNetworkError(err)) { patch({ scheduleBusy: false, scheduleError: err.message, scheduleSuccess: '' }); return; }
+              switchOffline();
+            }
+          }
+          persistLocalState(Object.assign({}, s, { jamMasuk, jamPulang }));
+          patch({
+            jamMasuk, jamPulang, scheduleDraft: null, scheduleBusy: false,
+            scheduleError: '', scheduleSuccess: 'Jadwal dikembalikan ke default (mode offline): masuk ' + jamMasuk + ' WITA, pulang ' + jamPulang + ' WITA.'
+          });
+        };
+
         const onReset = async () => {
           if (role !== 'admin') return;
           const resetUi = {
             search: '', filterGrade: 'all', filterStatus: 'all', noteGrade: 'all',
             openNotes: {}, noteStudentId: 1, noteReason: '', noteFrom: '',
             noteError: '', noteSuccess: '', flashKey: 0,
+            simFilter: 'all', simGrade: 'all', simSection: 'all',
+            scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
             actionNotice: 'Data simulasi dikembalikan ke kondisi awal.', actionTone: 'ok'
           };
           if (s.apiOnline) {
@@ -1149,8 +1397,9 @@ export default function App() {
           }
           try { window.localStorage.removeItem(LOCAL_KEY); } catch (err) {}
           patch(Object.assign({
-            students: cloneInitial(), mode: 'ontime', soundOn: true, reader: null,
-            messages: [], logs: [], seq: 0, noteSeq: 0, publicStats: null
+            students: cloneInitial(), mode: 'ontime',
+            jamMasuk: DEFAULT_JADWAL.jamMasuk, jamPulang: DEFAULT_JADWAL.jamPulang,
+            soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0, publicStats: null
           }, resetUi));
         };
 
@@ -1295,7 +1544,7 @@ export default function App() {
         } else if (s.tab === 'dashboard') {
           content = html`<${Dashboard} s=${s} isGuru=${isGuru} patch=${patch} onFilterStatus=${onFilterStatus} onClearFilters=${onClearFilters} onExportCsv=${onExportCsv} onClassTab=${onClassTab} onOpenNote=${onOpenNote} />`;
         } else if (s.tab === 'simulator') {
-          content = html`<${Simulator} s=${s} patch=${patch} onTap=${onTap} onToggleSound=${onToggleSound} onMode=${onMode} />`;
+          content = html`<${Simulator} s=${s} patch=${patch} onTap=${onTap} onToggleSound=${onToggleSound} onMode=${onMode} onScheduleField=${onScheduleField} onSaveSchedule=${onSaveSchedule} onResetSchedule=${onResetSchedule} />`;
         } else if (s.tab === 'sakit') {
           content = html`<${Sakit} s=${s} patch=${patch} onToggleNote=${onToggleNote} onCreateNote=${onCreateNote} />`;
         } else {

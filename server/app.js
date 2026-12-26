@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
-import { ROLE_META, PARENT_DEMOS } from '../src/data.js';
+import { ROLE_META, PARENT_DEMOS, normalizeTime } from '../src/data.js';
 import { initFirestoreClient } from './firebase.js';
 import {
   loadState, saveState, resetState, publicSummary, scopedState,
@@ -196,16 +196,26 @@ app.post('/api/tap', auth, requireRole('admin'), asyncHandler(async (req, res) =
 }));
 
 app.patch('/api/settings', auth, requireRole('admin'), asyncHandler(async (req, res) => {
-  const { mode, soundOn } = req.body || {};
+  const { mode, soundOn, jamMasuk, jamPulang } = req.body || {};
   const latest = await getCurrentState();
   const nextState = cloneState(latest);
   if (mode !== undefined) {
-    if (mode !== 'ontime' && mode !== 'late') return res.status(400).json({ error: 'Mode waktu tidak valid.' });
+    if (mode !== 'ontime' && mode !== 'late' && mode !== 'pulang') return res.status(400).json({ error: 'Mode waktu tidak valid.' });
     nextState.mode = mode;
   }
   if (soundOn !== undefined) {
     if (typeof soundOn !== 'boolean') return res.status(400).json({ error: 'Nilai suara tidak valid.' });
     nextState.soundOn = soundOn;
+  }
+  if (jamMasuk !== undefined) {
+    const normalized = normalizeTime(jamMasuk);
+    if (!normalized) return res.status(400).json({ error: 'Jam masuk harus memakai format 24 jam HH:MM, contoh 07:15.' });
+    nextState.jamMasuk = normalized;
+  }
+  if (jamPulang !== undefined) {
+    const normalized = normalizeTime(jamPulang);
+    if (!normalized) return res.status(400).json({ error: 'Jam pulang harus memakai format 24 jam HH:MM, contoh 12:00.' });
+    nextState.jamPulang = normalized;
   }
 
   if (storage === 'firestore' && db) {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FieldValue } from 'firebase-admin/firestore';
-import { SCHOOL, INITIAL_STUDENTS, ONTIME_TIMES, LATE_TIMES, STATUS_META, buildWaMessage } from '../src/data.js';
+import { SCHOOL, INITIAL_STUDENTS, STATUS_META, DEFAULT_JADWAL, normalizeTime, scheduleOrDefault, simulateTapTime, buildWaMessage } from '../src/data.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -12,6 +12,8 @@ export function createSeedState() {
   return {
     students: INITIAL_STUDENTS.map(s => ({ ...s })),
     mode: 'ontime',
+    jamMasuk: DEFAULT_JADWAL.jamMasuk,
+    jamPulang: DEFAULT_JADWAL.jamPulang,
     soundOn: true,
     reader: null,
     messages: [],
@@ -40,7 +42,9 @@ export function loadState() {
       }
       return merged;
     });
-    parsed.mode = parsed.mode === 'late' ? 'late' : 'ontime';
+    parsed.mode = (parsed.mode === 'late' || parsed.mode === 'pulang') ? parsed.mode : 'ontime';
+    parsed.jamMasuk = normalizeTime(parsed.jamMasuk) || DEFAULT_JADWAL.jamMasuk;
+    parsed.jamPulang = normalizeTime(parsed.jamPulang) || DEFAULT_JADWAL.jamPulang;
     parsed.soundOn = Boolean(parsed.soundOn);
     parsed.reader = parsed.reader || null;
     parsed.messages = Array.isArray(parsed.messages) ? parsed.messages : [];
@@ -91,6 +95,8 @@ export function scopedState(state, session) {
     return {
       students: state.students.map(st => ({ ...st })),
       mode: state.mode,
+      jamMasuk: state.jamMasuk,
+      jamPulang: state.jamPulang,
       soundOn: state.soundOn,
       reader: state.reader ? { ...state.reader } : null,
       messages: state.messages.map(m => ({ ...m })),
@@ -118,24 +124,38 @@ export function scopedState(state, session) {
 export function applyTap(state, studentId, { persist = true } = {}) {
   const student = state.students.find(st => st.id === Number(studentId));
   if (!student) return null;
-  const status = state.mode === 'ontime' ? 'hadir' : 'terlambat';
-  const times = state.mode === 'ontime' ? ONTIME_TIMES : LATE_TIMES;
-  const time = times[(student.id + state.seq) % times.length];
+  const isCheckout = state.mode === 'pulang';
+  const status = isCheckout ? 'pulang' : (state.mode === 'ontime' ? 'hadir' : 'terlambat');
+  const time = simulateTapTime(state.mode, state, student.id, state.seq);
   const createdAt = Date.now();
   const entryId = createdAt + '-' + student.id + '-' + state.seq;
   state.seq += 1;
 
-  Object.assign(student, { time, status, waStatus: 'terkirim' });
-  delete student.note;
-  const reader = { studentId: student.id, name: student.name, grade: student.grade, uid: student.uid, time, status };
+  if (isCheckout) {
+    Object.assign(student, { checkoutTime: time, waStatus: 'terkirim' });
+  } else {
+    Object.assign(student, { time, status, waStatus: 'terkirim' });
+    delete student.checkoutTime;
+    delete student.note;
+  }
+  const reader = {
+    studentId: student.id,
+    name: student.name,
+    grade: student.grade,
+    section: student.section || '',
+    uid: student.uid,
+    time,
+    status
+  };
   const message = {
     id: entryId, studentId: student.id, name: student.name, grade: student.grade,
+    section: student.section || '',
     parent: student.parent, wa: student.wa, status, time,
     text: buildWaMessage(student, status, time),
     createdAt
   };
   const log = {
-    id: entryId, name: student.name, grade: student.grade, uid: student.uid,
+    id: entryId, name: student.name, grade: student.grade, section: student.section || '', uid: student.uid,
     status, time, parent: student.parent,
     createdAt
   };
@@ -207,6 +227,8 @@ export function cloneState(state) {
   return {
     students: state.students.map(st => ({ ...st, ...(st.note ? { note: { ...st.note } } : {}) })),
     mode: state.mode,
+    jamMasuk: state.jamMasuk,
+    jamPulang: state.jamPulang,
     soundOn: state.soundOn,
     reader: state.reader ? { ...state.reader } : null,
     messages: state.messages.map(m => ({ ...m })),
@@ -234,6 +256,8 @@ export async function seedFirestore(db, freshState = createSeedState()) {
   const batch = db.batch();
   batch.set(db.collection('meta').doc('app'), {
     mode: freshState.mode,
+    jamMasuk: freshState.jamMasuk,
+    jamPulang: freshState.jamPulang,
     soundOn: freshState.soundOn,
     reader: freshState.reader || null,
     seq: freshState.seq,
@@ -295,9 +319,12 @@ export async function loadStateFromFirestore(db) {
     .map(doc => ({ id: doc.id, ...doc.data() }))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
+  const schedule = scheduleOrDefault(meta);
   return {
     students,
-    mode: meta.mode === 'late' ? 'late' : 'ontime',
+    mode: (meta.mode === 'late' || meta.mode === 'pulang') ? meta.mode : 'ontime',
+    jamMasuk: schedule.jamMasuk,
+    jamPulang: schedule.jamPulang,
     soundOn: typeof meta.soundOn === 'boolean' ? meta.soundOn : true,
     reader: meta.reader || null,
     messages,
@@ -311,6 +338,8 @@ export async function syncTapToFirestore(db, nextState, result) {
   const batch = db.batch();
   batch.set(db.collection('meta').doc('app'), {
     mode: nextState.mode,
+    jamMasuk: nextState.jamMasuk,
+    jamPulang: nextState.jamPulang,
     soundOn: nextState.soundOn,
     reader: nextState.reader || null,
     seq: nextState.seq,
@@ -318,10 +347,12 @@ export async function syncTapToFirestore(db, nextState, result) {
     updatedAt: new Date().toISOString()
   });
 
-  batch.set(db.collection('students').doc(String(result.student.id)), {
-    ...result.student,
-    note: FieldValue.delete()
-  }, { merge: true });
+  const studentPayload = { ...result.student };
+  if (result.tap.status !== 'pulang') {
+    studentPayload.note = FieldValue.delete();
+    studentPayload.checkoutTime = FieldValue.delete();
+  }
+  batch.set(db.collection('students').doc(String(result.student.id)), studentPayload, { merge: true });
 
   batch.set(db.collection('messages').doc(String(result.message.id)), result.message);
   batch.set(db.collection('logs').doc(String(result.log.id)), result.log);
@@ -331,6 +362,8 @@ export async function syncTapToFirestore(db, nextState, result) {
 export async function syncSettingsToFirestore(db, nextState) {
   await db.collection('meta').doc('app').set({
     mode: nextState.mode,
+    jamMasuk: nextState.jamMasuk,
+    jamPulang: nextState.jamPulang,
     soundOn: nextState.soundOn,
     updatedAt: new Date().toISOString()
   }, { merge: true });
