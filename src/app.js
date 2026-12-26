@@ -745,22 +745,36 @@ import {
 
           <section className="panel schedule-panel" aria-labelledby="schedule-heading">
             <div className="schedule-copy">
-              <h2 id="schedule-heading"><${Icon} name="clock" cls="ic-sm" />Jadwal Masuk & Pulang</h2>
-              <p className="panel-sub" id="sim-jadwal-hint">Isi bebas format 24 jam (HH:MM). Berlaku untuk tap masuk, terlambat, dan pulang.</p>
+              <div className="schedule-title-row">
+                <h2 id="schedule-heading"><${Icon} name="clock" cls="ic-sm" />Jadwal Masuk & Pulang</h2>
+                <span className="schedule-active-pill tabular">${schedule.jamMasuk} - ${schedule.jamPulang} WITA</span>
+              </div>
+              ${s.scheduleError
+                ? html`<p id="sim-jadwal-error" className="schedule-feedback is-error" role="alert">${s.scheduleError}</p>`
+                : s.scheduleSuccess
+                  ? html`<p className="schedule-feedback is-ok" role="status">${s.scheduleSuccess}</p>`
+                  : invertedSchedule
+                    ? html`<p className="schedule-hint" role="status">Jam pulang sama atau lebih awal dari jam masuk (tetap diizinkan untuk jadwal khusus).</p>`
+                    : html`<p className="panel-sub" id="sim-jadwal-hint">${scheduleDirty
+                      ? 'Ada perubahan belum disimpan. Klik Simpan jadwal untuk menerapkan.'
+                      : 'Atur bebas format 24 jam (HH:MM) untuk simulasi masuk, terlambat, dan pulang.'}</p>`}
             </div>
             <form className="schedule-form" noValidate onSubmit=${e => { e.preventDefault(); onSaveSchedule(); }}>
-              <div className="schedule-field">
-                <label htmlFor="sim-jam-masuk">Jam masuk</label>
-                <div className="time-control">
-                  <input id="sim-jam-masuk" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="07:15" value=${draftMasuk} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamMasuk', e.target.value)} aria-invalid=${String(errorMasuk)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
-                  <span className="time-unit" aria-hidden="true">WITA</span>
+              <div className="schedule-inputs">
+                <div className="schedule-field">
+                  <label htmlFor="sim-jam-masuk">Jam masuk</label>
+                  <div className="time-control">
+                    <input id="sim-jam-masuk" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="07:15" value=${draftMasuk} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamMasuk', e.target.value)} aria-invalid=${String(errorMasuk)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
+                    <span className="time-unit" aria-hidden="true">WITA</span>
+                  </div>
                 </div>
-              </div>
-              <div className="schedule-field">
-                <label htmlFor="sim-jam-pulang">Jam pulang</label>
-                <div className="time-control">
-                  <input id="sim-jam-pulang" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="12:00" value=${draftPulang} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamPulang', e.target.value)} aria-invalid=${String(errorPulang)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
-                  <span className="time-unit" aria-hidden="true">WITA</span>
+                <span className="schedule-sep" aria-hidden="true">s.d.</span>
+                <div className="schedule-field">
+                  <label htmlFor="sim-jam-pulang">Jam pulang</label>
+                  <div className="time-control">
+                    <input id="sim-jam-pulang" className="input mono time-input" type="text" inputMode="numeric" autoComplete="off" spellCheck="false" maxLength="5" placeholder="12:00" value=${draftPulang} disabled=${s.scheduleBusy} onInput=${e => onScheduleField('jamPulang', e.target.value)} aria-invalid=${String(errorPulang)} aria-describedby=${'sim-jadwal-hint' + (s.scheduleError ? ' sim-jadwal-error' : '')} />
+                    <span className="time-unit" aria-hidden="true">WITA</span>
+                  </div>
                 </div>
               </div>
               <div className="schedule-actions">
@@ -770,20 +784,15 @@ import {
                   Default</button>
               </div>
             </form>
-            ${invertedSchedule ? html`<p className="schedule-hint" role="status">Catatan: jam pulang sama atau lebih awal dari jam masuk. Tetap diizinkan untuk jadwal khusus.</p>` : ''}
-            ${s.scheduleError
-              ? html`<p id="sim-jadwal-error" className="schedule-feedback is-error" role="alert">${s.scheduleError}</p>`
-              : s.scheduleSuccess
-                ? html`<p className="schedule-feedback is-ok" role="status">${s.scheduleSuccess}</p>`
-                : html`<p className="schedule-feedback">${scheduleDirty
-                  ? 'Ada perubahan belum disimpan. Klik Simpan jadwal untuk menerapkan.'
-                  : 'Aktif: masuk ' + schedule.jamMasuk + ' WITA, pulang ' + schedule.jamPulang + ' WITA.'}</p>`}
           </section>
 
           <div className="sim-grid">
             <div className="stack">
-              <section className="panel" aria-labelledby="reader-heading">
-                <div className="panel-head"><h2 id="reader-heading">Terminal Reader RFID Gerbang</h2><span className="panel-sub tabular">Masuk ${schedule.jamMasuk} · Pulang ${schedule.jamPulang} WITA</span></div>
+              <section className="panel reader-panel" aria-labelledby="reader-heading">
+                <div className="panel-head">
+                  <h2 id="reader-heading">Terminal Reader RFID Gerbang</h2>
+                  <span className="reader-schedule tabular">Batas ${schedule.jamMasuk} · Pulang ${schedule.jamPulang} WITA</span>
+                </div>
                 <div className=${s.flashKey > 0 ? 'tap-flash' : ''} key=${'flash-' + s.flashKey}>
                   <div className="device-housing" data-dark-surface="">
                     <div className="device-top"><span className="device-brand"><${Icon} name="wifi" cls="ic-sm" />SDN 033 RFID READER</span>
@@ -800,43 +809,55 @@ import {
                   </div>
                 </div>
                 <fieldset className="mode-grid mode-grid-3" style=${{ marginTop: '14px' }}><legend className="sr-only">Pilih mode waktu simulasi</legend>
-                  <label className=${'mode-label' + (s.mode === 'ontime' ? ' selected' : '')}>
+                  <label className=${'mode-label mode-ontime' + (s.mode === 'ontime' ? ' selected' : '')}>
                     <input type="radio" name="mode-waktu" value="ontime" checked=${s.mode === 'ontime'} onChange=${() => onMode('ontime')} />
-                    <span><span className="mode-title">Mode Tepat Waktu</span><span className="mode-desc">Sebelum ${schedule.jamMasuk} WITA, LED hijau</span></span></label>
-                  <label className=${'mode-label' + (s.mode === 'late' ? ' selected' : '')}>
+                    <span><span className="mode-title"><span className="mode-dot dot-hadir" aria-hidden="true"></span>Tepat Waktu</span><span className="mode-desc">Sebelum ${schedule.jamMasuk} WITA</span></span></label>
+                  <label className=${'mode-label mode-late' + (s.mode === 'late' ? ' selected' : '')}>
                     <input type="radio" name="mode-waktu" value="late" checked=${s.mode === 'late'} onChange=${() => onMode('late')} />
-                    <span><span className="mode-title">Mode Terlambat</span><span className="mode-desc">${lateModeDesc}</span></span></label>
-                  <label className=${'mode-label' + (s.mode === 'pulang' ? ' selected' : '')}>
+                    <span><span className="mode-title"><span className="mode-dot dot-terlambat" aria-hidden="true"></span>Terlambat</span><span className="mode-desc">${lateModeDesc.replace(', LED kuning', '')}</span></span></label>
+                  <label className=${'mode-label mode-pulang' + (s.mode === 'pulang' ? ' selected' : '')}>
                     <input type="radio" name="mode-waktu" value="pulang" checked=${s.mode === 'pulang'} onChange=${() => onMode('pulang')} />
-                    <span><span className="mode-title">Mode Pulang</span><span className="mode-desc">Sekitar ${schedule.jamPulang} WITA, LED biru</span></span></label>
+                    <span><span className="mode-title"><span className="mode-dot dot-pulang" aria-hidden="true"></span>Tap Pulang</span><span className="mode-desc">Sekitar ${schedule.jamPulang} WITA</span></span></label>
                 </fieldset>
               </section>
 
               <section className="panel" aria-labelledby="kartu-heading">
-                <div className="panel-head"><h2 id="kartu-heading">Kartu ID Siswa Virtual</h2><p className="panel-sub tabular" aria-live="polite">${cards.length} kartu ditampilkan</p></div>
+                <div className="panel-head"><h2 id="kartu-heading">Kartu ID Siswa Virtual</h2><p className="panel-sub tabular" aria-live="polite">${cards.length} dari ${s.students.length} kartu</p></div>
+
                 <div className="sim-filter-block">
-                  <span className="sim-filter-label" id="sim-kelas-label">Kategori kelas</span>
-                  <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-kelas-label">
-                    <button type="button" className="chip-btn" onClick=${() => patch({ simGrade: 'all', simSection: 'all' })} aria-pressed=${String(simGrade === 'all')}>Semua (${s.students.length})</button>
-                    ${classSummary.map(c => html`<button key=${c.grade} type="button" className="chip-btn" onClick=${() => patch({ simGrade: String(c.grade), simSection: 'all' })} aria-pressed=${String(simGrade === String(c.grade))}>Kelas ${c.grade} (${c.allTotal})</button>`)}
+                  <span className="sim-filter-label" id="sim-kelas-label">Tingkat kelas</span>
+                  <div className="grade-tabs" role="group" aria-labelledby="sim-kelas-label">
+                    <button type="button" className="grade-tab" onClick=${() => patch({ simGrade: 'all', simSection: 'all' })} aria-pressed=${String(simGrade === 'all')}>
+                      <span>Semua</span><span className="grade-tab-count tabular">${s.students.length}</span>
+                    </button>
+                    ${classSummary.map(c => html`<button key=${c.grade} type="button" className="grade-tab" onClick=${() => patch({ simGrade: String(c.grade), simSection: 'all' })} aria-pressed=${String(simGrade === String(c.grade))}>
+                      <span>Kelas ${c.grade}</span><span className="grade-tab-count tabular">${c.allTotal}</span>
+                    </button>`)}
                   </div>
                 </div>
-                ${simGrade !== 'all' ? html`<div className="sim-filter-block">
-                  <span className="sim-filter-label" id="sim-rombel-label">Pembagian kelas ${simGrade}</span>
-                  <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-rombel-label">
-                    <button type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: 'all' })} aria-pressed=${String(effectiveSection === 'all')}>Semua ${simGrade} (${s.students.filter(st => String(st.grade) === simGrade).length})</button>
+
+                ${simGrade !== 'all' ? html`<div className="section-strip">
+                  <span className="section-strip-label" id="sim-rombel-label">Pembagian kelas ${simGrade}:</span>
+                  <div className="section-strip-btns" role="group" aria-labelledby="sim-rombel-label">
+                    <button type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: 'all' })} aria-pressed=${String(effectiveSection === 'all')}>Semua (${s.students.filter(st => String(st.grade) === simGrade).length})</button>
                     ${gradeSections.map(sec => {
                       const secCount = s.students.filter(st => String(st.grade) === simGrade && st.section === sec).length;
-                      return html`<button key=${sec} type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: sec })} aria-pressed=${String(effectiveSection === sec)}>Kelas ${simGrade}${sec} (${secCount})</button>`;
+                      return html`<button key=${sec} type="button" className="chip-btn chip-btn-sub" onClick=${() => patch({ simSection: sec })} aria-pressed=${String(effectiveSection === sec)}>${simGrade}${sec} (${secCount})</button>`;
                     })}
                   </div>
-                </div>` : html`<p className="sim-filter-helper">Pilih Kelas 1 sampai 6 untuk memfilter pembagian kelas (misalnya 2A, 2B, 2C).</p>`}
+                </div>` : html`<p className="sim-filter-helper">Pilih salah satu kelas (1 sampai 6) untuk memfilter pembagian kelas seperti 2A, 2B, atau 2C.</p>`}
+
                 <div className="sim-filter-block sim-filter-divider">
                   <span className="sim-filter-label" id="sim-status-label">Status kehadiran</span>
                   <div className="chip-row sim-chip-row" role="group" aria-labelledby="sim-status-label">
-                    ${simChips.map(c => html`<button key=${c[0]} type="button" className="chip-btn" onClick=${() => patch({ simFilter: c[0] })} aria-pressed=${String(simFilter === c[0])}>${c[1]} (${c[2]})</button>`)}
+                    ${simChips.map(c => html`<button key=${c[0]} type="button" className=${'chip-btn status-chip status-chip-' + c[0]} onClick=${() => patch({ simFilter: c[0] })} aria-pressed=${String(simFilter === c[0])}>
+                      ${c[0] !== 'all' ? html`<span className="status-chip-dot" aria-hidden="true"></span>` : ''}
+                      <span>${c[1]}</span>
+                      <span className="chip-count tabular">${c[2]}</span>
+                    </button>`)}
                   </div>
                 </div>
+
                 ${cards.length === 0
                   ? html`<div className="empty-state"><${Icon} name="card" /><strong>Tidak ada siswa pada filter ini</strong>
                       <p>Pilih kelas, pembagian kelas, atau status lain, atau tampilkan semua kartu siswa.</p>
@@ -844,21 +865,36 @@ import {
                   : html`<div className="class-groups">${classGroups.map(group => html`
                       <section key=${group.info.grade} className="class-group" aria-labelledby=${'sim-kelas-' + group.info.grade + '-heading'}>
                         <div className="class-group-head">
-                          <div className="class-group-title">
-                            <h3 id=${'sim-kelas-' + group.info.grade + '-heading'}>Kelas ${group.info.grade}${effectiveSection !== 'all' ? effectiveSection : ''}</h3>
-                            <span className="class-total tabular">${group.info.total} siswa</span>
+                          <div className="class-group-main">
+                            <div className="class-group-title">
+                              <h3 id=${'sim-kelas-' + group.info.grade + '-heading'}>Kelas ${group.info.grade}${effectiveSection !== 'all' ? effectiveSection : ''}</h3>
+                              <span className="class-total tabular">${group.info.total} siswa</span>
+                            </div>
+                            <p className="class-breakdown" aria-label=${'Pembagian Kelas ' + group.info.grade + ': hadir ' + group.info.count.hadir + ', terlambat ' + group.info.count.terlambat + ', izin atau sakit ' + group.info.count.izin + ', belum absen ' + group.info.count.belum}>
+                              <span className="cb cb-hadir">Hadir <strong className="tabular">${group.info.count.hadir}</strong></span>
+                              <span className="cb cb-terlambat">Terlambat <strong className="tabular">${group.info.count.terlambat}</strong></span>
+                              <span className="cb cb-izin">Izin <strong className="tabular">${group.info.count.izin}</strong></span>
+                              <span className="cb cb-belum">Belum <strong className="tabular">${group.info.count.belum}</strong></span>
+                            </p>
                           </div>
-                          <p className="class-breakdown" aria-label=${'Pembagian Kelas ' + group.info.grade + ': hadir ' + group.info.count.hadir + ', terlambat ' + group.info.count.terlambat + ', izin atau sakit ' + group.info.count.izin + ', belum absen ' + group.info.count.belum}>
-                            <span className="cb cb-hadir">Hadir <strong className="tabular">${group.info.count.hadir}</strong></span>
-                            <span className="cb cb-terlambat">Terlambat <strong className="tabular">${group.info.count.terlambat}</strong></span>
-                            <span className="cb cb-izin">Izin/Sakit <strong className="tabular">${group.info.count.izin}</strong></span>
-                            <span className="cb cb-belum">Belum <strong className="tabular">${group.info.count.belum}</strong></span>
-                          </p>
+                          <${SegmentedBar} count=${group.info.count} total=${group.info.total} />
                         </div>
                         <div className="cards-grid">${group.rows.map(st => html`<button key=${st.id} type="button" className=${'id-card st-' + st.status} onClick=${() => onTap(st.id)}>
-                          <span className="id-card-top"><span>SDN 033 · KELAS ${classLabel(st)}</span><${Icon} name="waves" /></span>
-                          <span><span className="id-name">${st.name}</span>
-                            <span className="id-sub">Kelas ${classLabel(st)} · ${formatCardStatus(st)}</span></span>
+                          <span className="id-card-top">
+                            <span className="id-card-badges">
+                              <span className="id-class-tag">${classLabel(st)}</span>
+                              <span className="id-school">SDN 033</span>
+                            </span>
+                            <${Icon} name="waves" />
+                          </span>
+                          <span className="id-card-body">
+                            <span className="id-name">${st.name}</span>
+                            <span className="id-status-line">
+                              <span className=${'id-status-pill st-' + st.status}><span className="sq" aria-hidden="true"></span>${STATUS_META[st.status].label}</span>
+                              ${st.time ? html`<span className="id-time mono">${st.time}</span>` : ''}
+                            </span>
+                            ${st.checkoutTime ? html`<span className="id-checkout mono">Pulang ${st.checkoutTime} WITA</span>` : ''}
+                          </span>
                           <span className="id-card-foot"><span className="id-uid mono">${st.uid}</span>
                             <span className="id-tap"><${Icon} name="tap" />Tap</span></span>
                         </button>`)}</div>
@@ -866,13 +902,21 @@ import {
               </section>
             </div>
 
-            <div className="stack">
+            <div className="stack sim-side">
               <section className="wa-panel" aria-labelledby="wa-heading">
-                <div className="wa-head"><${Icon} name="chat" /><div><strong id="wa-heading">WhatsApp Orang Tua</strong><span>Pratinjau otomatis, bukan pengiriman sungguhan</span></div></div>
+                <div className="wa-head">
+                  <${Icon} name="chat" />
+                  <div className="wa-head-copy"><strong id="wa-heading">WhatsApp Orang Tua</strong><span>Pratinjau otomatis, bukan pengiriman sungguhan</span></div>
+                  ${s.messages.length > 0 ? html`<span className="wa-count tabular">${s.messages.length}</span>` : ''}
+                </div>
                 <div className="wa-body">${waBody}</div>
               </section>
-              <section className="panel" aria-labelledby="log-heading">
-                <h2 id="log-heading">Log Aktivitas Terbaru (${s.logs.length})</h2>${logBody}
+              <section className="panel log-panel" aria-labelledby="log-heading">
+                <div className="panel-head">
+                  <h2 id="log-heading">Log Aktivitas Terbaru</h2>
+                  <span className="panel-sub tabular">${s.logs.length} tap</span>
+                </div>
+                ${logBody}
               </section>
             </div>
           </div>
