@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FieldValue } from 'firebase-admin/firestore';
-import { SCHOOL, INITIAL_STUDENTS, STATUS_META, DEFAULT_JADWAL, normalizeTime, scheduleOrDefault, simulateTapTime, buildWaMessage } from '../src/data.js';
+import { SCHOOL, INITIAL_STUDENTS, STATUS_META, DEFAULT_JADWAL, normalizeTime, scheduleOrDefault, simulateTapTime, buildWaMessage, createDefaultAccounts, normalizeAccounts } from '../src/data.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -11,6 +11,7 @@ const STATE_FILE = path.join(DATA_DIR, 'state.json');
 export function createSeedState() {
   return {
     students: INITIAL_STUDENTS.map(s => ({ ...s })),
+    accounts: createDefaultAccounts(),
     mode: 'ontime',
     jamMasuk: DEFAULT_JADWAL.jamMasuk,
     jamPulang: DEFAULT_JADWAL.jamPulang,
@@ -51,6 +52,7 @@ export function loadState() {
     parsed.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
     parsed.seq = Number.isFinite(parsed.seq) ? parsed.seq : parsed.logs.length;
     parsed.noteSeq = Number.isFinite(parsed.noteSeq) ? parsed.noteSeq : 0;
+    parsed.accounts = normalizeAccounts(parsed.accounts);
     return parsed;
   } catch {
     return createSeedState();
@@ -94,6 +96,7 @@ export function scopedState(state, session) {
   if (session.role === 'admin') {
     return {
       students: state.students.map(st => ({ ...st })),
+      accounts: normalizeAccounts(state.accounts),
       mode: state.mode,
       jamMasuk: state.jamMasuk,
       jamPulang: state.jamPulang,
@@ -226,6 +229,7 @@ export function addNote(state, payload, { persist = true } = {}) {
 export function cloneState(state) {
   return {
     students: state.students.map(st => ({ ...st, ...(st.note ? { note: { ...st.note } } : {}) })),
+    accounts: normalizeAccounts(state.accounts),
     mode: state.mode,
     jamMasuk: state.jamMasuk,
     jamPulang: state.jamPulang,
@@ -255,6 +259,7 @@ export async function seedFirestore(db, freshState = createSeedState()) {
 
   const batch = db.batch();
   batch.set(db.collection('meta').doc('app'), {
+    accounts: normalizeAccounts(freshState.accounts),
     mode: freshState.mode,
     jamMasuk: freshState.jamMasuk,
     jamPulang: freshState.jamPulang,
@@ -322,6 +327,7 @@ export async function loadStateFromFirestore(db) {
   const schedule = scheduleOrDefault(meta);
   return {
     students,
+    accounts: normalizeAccounts(meta.accounts),
     mode: (meta.mode === 'late' || meta.mode === 'pulang') ? meta.mode : 'ontime',
     jamMasuk: schedule.jamMasuk,
     jamPulang: schedule.jamPulang,
@@ -345,7 +351,7 @@ export async function syncTapToFirestore(db, nextState, result) {
     seq: nextState.seq,
     noteSeq: nextState.noteSeq,
     updatedAt: new Date().toISOString()
-  });
+  }, { merge: true });
 
   const studentPayload = { ...result.student };
   if (result.tap.status !== 'pulang') {
@@ -369,6 +375,13 @@ export async function syncSettingsToFirestore(db, nextState) {
   }, { merge: true });
 }
 
+export async function syncAccountsToFirestore(db, nextState) {
+  await db.collection('meta').doc('app').set({
+    accounts: normalizeAccounts(nextState.accounts),
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+}
+
 export async function syncNoteToFirestore(db, nextState, student) {
   const batch = db.batch();
   batch.set(db.collection('meta').doc('app'), {
@@ -387,12 +400,15 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 export async function createFirestoreSession(db, token, session) {
   const now = Date.now();
-  await db.collection('sessions').doc(token).set({
+  const payload = {
     role: session.role,
-    ...(session.parentId !== undefined ? { parentId: session.parentId } : {}),
     createdAt: now,
     expiresAt: now + SESSION_TTL_MS
-  });
+  };
+  if (session.parentId !== undefined) payload.parentId = Number(session.parentId);
+  if (session.teacherId !== undefined) payload.teacherId = String(session.teacherId);
+  if (session.displayName !== undefined) payload.displayName = String(session.displayName);
+  await db.collection('sessions').doc(token).set(payload);
 }
 
 export async function getFirestoreSession(db, token) {
@@ -407,6 +423,8 @@ export async function getFirestoreSession(db, token) {
   }
   const session = { role: data.role };
   if (data.parentId !== undefined) session.parentId = Number(data.parentId);
+  if (data.teacherId !== undefined) session.teacherId = String(data.teacherId);
+  if (data.displayName !== undefined) session.displayName = String(data.displayName);
   return session;
 }
 

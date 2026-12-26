@@ -1,13 +1,13 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
-import { ROLE_META, PARENT_DEMOS, normalizeTime } from '../src/data.js';
+import { ROLE_META, normalizeTime, findAccount, sessionForAccount, parseAccountsCsv } from '../src/data.js';
 import { initFirestoreClient } from './firebase.js';
 import {
   loadState, saveState, resetState, publicSummary, scopedState,
   applyTap, filterStudents, toCsv, addNote, cloneState,
   loadStateFromFirestore, seedFirestore,
-  syncTapToFirestore, syncSettingsToFirestore, syncNoteToFirestore,
+  syncTapToFirestore, syncSettingsToFirestore, syncNoteToFirestore, syncAccountsToFirestore,
   createFirestoreSession, getFirestoreSession, deleteFirestoreSession
 } from './store.js';
 
@@ -145,20 +145,15 @@ app.get('/api/public', asyncHandler(async (_req, res) => {
 }));
 
 app.post('/api/login', asyncHandler(async (req, res) => {
-  const { role, username, password, parentId } = req.body || {};
-  const meta = ROLE_META[role];
-  if (!meta) return res.status(400).json({ error: 'Peran tidak dikenal.' });
-  if (username !== meta.account || password !== meta.pass) {
-    return res.status(401).json({ error: 'Username atau password tidak cocok dengan akun demo ' + meta.label + '. Gunakan ' + meta.account + ' / ' + meta.pass + '.' });
-  }
-  const session = { role };
-  if (role === 'ortu') {
-    const valid = PARENT_DEMOS.some(p => p.studentId === Number(parentId));
-    if (!valid) return res.status(400).json({ error: 'Pilih anak yang tersedia pada akun demo orang tua.' });
-    session.parentId = Number(parentId);
-  }
-  const token = crypto.randomBytes(24).toString('hex');
+  const { role, username, password } = req.body || {};
+  if (!ROLE_META[role]) return res.status(400).json({ error: 'Peran tidak dikenal.' });
   const current = await getCurrentState();
+  const account = findAccount(current.accounts, role, username, password);
+  if (!account) {
+    return res.status(401).json({ error: 'Username atau password tidak cocok untuk peran ' + ROLE_META[role].label + '.' });
+  }
+  const session = sessionForAccount(account);
+  const token = crypto.randomBytes(24).toString('hex');
   await saveSession(token, session);
   res.json({ token, session, state: scopedState(current, session), public: buildPublic(current) });
 }));
@@ -233,6 +228,46 @@ app.patch('/api/settings', auth, requireRole('admin'), asyncHandler(async (req, 
   state = nextState;
   saveState(state);
   res.json({ state: scopedState(state, req.session), public: buildPublic(state) });
+}));
+
+app.post('/api/accounts/import', auth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const csv = req.body && req.body.csv;
+  if (typeof csv !== 'string' || !csv.trim()) {
+    return res.status(400).json({
+      error: 'File CSV akun kosong.',
+      errors: ['Unggah file CSV yang berisi header peran, username, dan password.']
+    });
+  }
+  if (csv.length > 200000) {
+    return res.status(413).json({
+      error: 'File CSV terlalu besar (maksimal 200 KB).',
+      errors: ['Pecah unggahan menjadi beberapa file yang lebih kecil.']
+    });
+  }
+  const latest = await getCurrentState();
+  const nextState = cloneState(latest);
+  const parsed = parseAccountsCsv(csv, latest.accounts);
+  if (!parsed.ok) {
+    return res.status(400).json({ error: parsed.error, errors: parsed.errors });
+  }
+  nextState.accounts = parsed.accounts;
+  const message = parsed.imported + ' akun diperbarui dari CSV.';
+
+  if (storage === 'firestore' && db) {
+    try {
+      await syncAccountsToFirestore(db, nextState);
+      state = nextState;
+      res.json({ imported: parsed.imported, message, state: scopedState(state, req.session), public: buildPublic(state) });
+    } catch (err) {
+      console.error('Gagal menyimpan akun ke Firestore:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Gagal menyimpan akun login ke Cloud Firestore.' });
+    }
+    return;
+  }
+
+  state = nextState;
+  saveState(state);
+  res.json({ imported: parsed.imported, message, state: scopedState(state, req.session), public: buildPublic(state) });
 }));
 
 app.post('/api/reset', auth, requireRole('admin'), asyncHandler(async (req, res) => {

@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import htm from 'htm';
 import {
-  SCHOOL, STATUS_META, ROLE_META, PARENT_DEMOS,
+  SCHOOL, STATUS_META, ROLE_META, TEACHERS, INITIAL_STUDENTS,
   DEFAULT_JADWAL, normalizeTime, scheduleOrDefault, simulateTapTime,
   classLabel, sectionsForGrade, clockToMinutes,
-  cloneInitial, buildWaMessage
+  cloneInitial, buildWaMessage,
+  createDefaultAccounts, normalizeAccounts, findAccount, sessionForAccount, sessionDisplayName,
+  parseAccountsCsv, accountsToCsv
 } from './data.js';
 
       function withKeys(children, prefix) {
@@ -46,7 +48,8 @@ import {
         shield:  '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
         eye:     '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/>',
         back:    '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
-        panel:   '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'
+        panel:   '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+        upload:  '<path d="M12 17V5"/><path d="M7 10l5-5 5 5"/><path d="M4 20h16"/>'
       };
 
       const API_SESSION_KEY = 'prototipe_sesi_api_sdn033_v1';
@@ -58,7 +61,7 @@ import {
           if (!raw) return null;
           const data = JSON.parse(raw);
           if (!data || !data.token || !ROLE_META[data.role]) return null;
-          if (data.role === 'ortu' && !PARENT_DEMOS.some(p => p.studentId === data.parentId)) return null;
+          if (data.role === 'ortu' && !INITIAL_STUDENTS.some(st => st.id === Number(data.parentId))) return null;
           return data;
         } catch (err) { return null; }
       }
@@ -88,6 +91,7 @@ import {
         if (!resp.ok) {
           const err = new Error((isJson && data && data.error) || 'Permintaan API gagal (' + resp.status + ')');
           err.status = resp.status;
+          err.data = data;
           err.isNetwork = !isJson && resp.status >= 500;
           throw err;
         }
@@ -118,6 +122,7 @@ import {
           const schedule = scheduleOrDefault(d);
           return {
             students,
+            accounts: normalizeAccounts(d.accounts),
             mode: (d.mode === 'late' || d.mode === 'pulang') ? d.mode : 'ontime',
             jamMasuk: schedule.jamMasuk,
             jamPulang: schedule.jamPulang,
@@ -134,7 +139,8 @@ import {
       function persistLocalState(d) {
         try {
           window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
-            students: d.students, mode: d.mode, jamMasuk: d.jamMasuk, jamPulang: d.jamPulang,
+            students: d.students, accounts: normalizeAccounts(d.accounts),
+            mode: d.mode, jamMasuk: d.jamMasuk, jamPulang: d.jamPulang,
             soundOn: d.soundOn, reader: d.reader, messages: d.messages, logs: d.logs,
             seq: Number.isFinite(d.seq) ? d.seq : 0,
             noteSeq: Number.isFinite(d.noteSeq) ? d.noteSeq : 0
@@ -155,7 +161,8 @@ import {
           { id: 'beranda',   label: 'Beranda',          short: 'Beranda',     icon: 'school' },
           { id: 'dashboard', label: 'Dashboard Absensi', short: 'Absensi',     icon: 'chart' },
           { id: 'simulator', label: 'Simulator IoT',     short: 'Simulator',   icon: 'waves' },
-          { id: 'sakit',     label: 'Surat Sakit',       short: 'Surat Sakit', icon: 'note' }
+          { id: 'sakit',     label: 'Surat Sakit',       short: 'Surat Sakit', icon: 'note' },
+          { id: 'accounts',  label: 'Akun Login',        short: 'Akun',        icon: 'lock' }
         ];
         if (role === 'guru') return [
           { id: 'dashboard', label: 'Rincian per Kelas', short: 'Rincian',     icon: 'chart' },
@@ -165,12 +172,7 @@ import {
       }
 
       function sessionName(session) {
-        if (!session) return '';
-        if (session.role === 'ortu') {
-          const parent = PARENT_DEMOS.filter(function (p) { return p.studentId === session.parentId; })[0];
-          return parent ? parent.label.split(' · ')[0] : ROLE_META.ortu.user;
-        }
-        return ROLE_META[session.role].user;
+        return sessionDisplayName(session);
       }
 
       function summary(students) {
@@ -421,18 +423,38 @@ import {
       function LoginView({ s, patch, onSubmitLogin }) {
         const roleOrder = ['admin', 'guru', 'ortu'];
         const roleIcons = { admin: 'shield', guru: 'school', ortu: 'user' };
-        const selectRole = (key) => patch({ loginRole: key, loginUser: ROLE_META[key].account, loginPass: ROLE_META[key].pass, loginError: '', loginErrorAt: 0 });
+        const roleFormat = {
+          admin: 'Username dan password diatur admin sekolah.',
+          guru: 'Username NIP 18 digit · password kata terakhir nama guru.',
+          ortu: 'Username NISN 10 digit anak · password kata terakhir nama anak.'
+        };
+        const userLabel = {
+          admin: 'Username',
+          guru: 'Username (NIP 18 digit)',
+          ortu: 'Username (NISN 10 digit anak)'
+        }[s.loginRole];
+        const userPlaceholder = {
+          admin: 'admin',
+          guru: '18 digit NIP',
+          ortu: '10 digit NISN'
+        }[s.loginRole];
+        const passPlaceholder = {
+          admin: 'Password admin',
+          guru: 'Kata terakhir nama guru',
+          ortu: 'Kata terakhir nama anak'
+        }[s.loginRole];
+        const selectRole = (key) => patch({ loginRole: key, loginUser: '', loginPass: '', loginError: '', loginErrorAt: 0 });
 
         return html`<${React.Fragment}><section className="login-stage" aria-labelledby="login-intro">
           <div className="wrap"><div className="login-layout">
             <header className="login-aside">
               <p className="login-eyebrow">Portal SDN 033</p>
               <h1 id="login-intro">Masuk ke portal</h1>
-              <p className="login-lead">Pilih peran dan akun demo untuk membuka tampilan yang sesuai. Akses ini hanya untuk prototipe.</p>
+              <p className="login-lead">Pilih peran lalu masukkan username dan password akun demo untuk membuka tampilan yang sesuai. Akses ini hanya untuk prototipe.</p>
             </header>
             <div className="login-card" aria-labelledby="form-heading">
-            <h2 id="form-heading">Pilih akun demo</h2>
-            <p>Akun demo terisi otomatis saat peran dipilih.</p>
+            <h2 id="form-heading">Masuk dengan akun demo</h2>
+            <p>Username mengikuti NIP guru atau NISN anak; password memakai kata terakhir nama.</p>
             <fieldset className="role-grid"><legend className="sr-only">Pilih peran akun</legend>
               ${roleOrder.map(key => {
                 const r = ROLE_META[key];
@@ -442,30 +464,24 @@ import {
                   <span className="role-body">
                     <span className="role-head">
                       <span className="role-name"><${Icon} name=${roleIcons[key]} cls="ic-sm" /> ${r.label}</span>
-                      <span className="role-cred mono">Demo: ${r.account} / ${r.pass}</span>
                     </span>
+                    <span className="role-format">${roleFormat[key]}</span>
                     <span className="role-desc">${r.scope}</span>
                   </span>
                 </label>`;
               })}
             </fieldset>
             <form className="login-form" noValidate onSubmit=${e => { e.preventDefault(); onSubmitLogin(); }}>
-              ${s.loginRole === 'ortu' ? html`<div className="field">
-                <label htmlFor="login-parent">Anak yang ditampilkan (data simulasi)</label>
-                <select id="login-parent" className="select" value=${String(s.loginParentId)} onChange=${e => patch({ loginParentId: Number(e.target.value), loginError: '' })}>
-                  ${PARENT_DEMOS.map(p => html`<option key=${p.studentId} value=${String(p.studentId)}>${p.label}</option>`)}
-                </select>
-              </div>` : ''}
-              <div className="field"><label htmlFor="login-user">Username</label>
-                <input id="login-user" className="input" type="text" autoComplete="username" autoCapitalize="none" spellCheck="false" value=${s.loginUser} onInput=${e => patch({ loginUser: e.target.value, loginError: '' })} /></div>
+              <div className="field"><label htmlFor="login-user">${userLabel}</label>
+                <input id="login-user" className="input" type="text" inputMode=${s.loginRole === 'admin' ? 'text' : 'numeric'} autoComplete="username" autoCapitalize="none" spellCheck="false" placeholder=${userPlaceholder} value=${s.loginUser} onInput=${e => patch({ loginUser: e.target.value, loginError: '' })} /></div>
               <div className="field"><label htmlFor="login-pass">Password</label>
-                <input id="login-pass" className="input" type="password" autoComplete="current-password" value=${s.loginPass} onInput=${e => patch({ loginPass: e.target.value, loginError: '' })} /></div>
+                <input id="login-pass" className="input" type="password" autoComplete="current-password" placeholder=${passPlaceholder} value=${s.loginPass} onInput=${e => patch({ loginPass: e.target.value, loginError: '' })} /></div>
               ${s.loginError ? html`<p className="login-error" role="alert">${s.loginError}</p>` : ''}
               <div className="login-actions">
                 <button type="submit" className="btn btn-accent" disabled=${s.loginBusy}><${Icon} name="lock" />${s.loginBusy ? 'Memeriksa...' : 'Masuk'}</button>
                 <span className="login-hint">${s.apiOnline
-                  ? 'Akun demo diverifikasi API lokal, bukan autentikasi produksi dan tanpa data asli siswa.'
-                  : 'API lokal belum terhubung: login menggunakan mode offline browser (localStorage).'}</span>
+                  ? 'Akun diverifikasi API lokal. Data akun demo hanya untuk prototipe, bukan autentikasi produksi.'
+                  : 'API lokal belum terhubung: login offline memakai akun tersimpan di browser (localStorage).'}</span>
               </div>
             </form>
           </div>
@@ -1018,6 +1034,104 @@ import {
         </div></div>`;
       }
 
+      function accountDisplayInfo(account) {
+        if (account.role === 'admin') {
+          return { label: ROLE_META.admin.label, name: ROLE_META.admin.user, identity: '', extra: 'Akses penuh' };
+        }
+        if (account.role === 'guru') {
+          const teacher = TEACHERS.find(function (t) { return t.id === account.teacherId; });
+          return teacher
+            ? { label: ROLE_META.guru.label, name: teacher.name, identity: teacher.nip, extra: 'Kelas ' + teacher.grade }
+            : { label: ROLE_META.guru.label, name: '-', identity: '-', extra: '' };
+        }
+        const student = INITIAL_STUDENTS.find(function (st) { return st.id === Number(account.studentId); });
+        return student
+          ? { label: ROLE_META.ortu.label, name: student.parent, identity: student.nisn, extra: 'Anak: ' + student.name + ' (Kelas ' + classLabel(student) + ')' }
+          : { label: ROLE_META.ortu.label, name: '-', identity: '-', extra: '' };
+      }
+
+      function Accounts({ s, onDownloadTemplate, onImportCsv }) {
+        const accounts = s.accounts || [];
+        const rows = accounts.map(function (account) {
+          const info = accountDisplayInfo(account);
+          return { key: account.role + '-' + (account.teacherId || account.studentId || 'admin'), account, info };
+        });
+        const pickFile = e => {
+          const input = e.target;
+          const file = input.files && input.files[0];
+          if (file) onImportCsv(file);
+          input.value = '';
+        };
+
+        return html`<div className="wrap"><div className="view">
+          <div className="view-head">
+            <div><h1>Akun Login Portal</h1>
+              <p>Ubah username dan password akun admin, guru, dan orang tua melalui file CSV. Perubahan langsung berlaku untuk proses masuk berikutnya.</p></div>
+            <div className="view-head-actions">
+              <button type="button" className="btn btn-outline btn-sm" onClick=${onDownloadTemplate}><${Icon} name="download" cls="ic-sm" />Unduh template CSV</button>
+            </div>
+          </div>
+
+          <section className="panel accounts-import" aria-labelledby="accounts-import-heading">
+            <h2 id="accounts-import-heading">Ubah Akun lewat CSV</h2>
+            <p className="panel-sub" style=${{ marginTop: '4px' }}>Unduh template berisi ${accounts.length} akun aktif, ubah kolom username atau password, lalu unggah kembali. Baris yang tidak diubah tetap memakai data sebelumnya.</p>
+            <ul className="accounts-rules">
+              <li>Kolom wajib: <code>peran</code>, <code>username</code>, <code>password</code>.</li>
+              <li>Kolom penunjuk akun: <code>nisn</code> untuk peran <code>ortu</code>, <code>nip</code> untuk peran <code>guru</code>; kosongkan untuk <code>admin</code>. Kolom <code>nama</code> hanya informasi.</li>
+              <li>Username dan password tanpa spasi serta unik untuk setiap akun. Satu akun hanya boleh muncul satu kali.</li>
+            </ul>
+            <div className="field accounts-upload">
+              <label htmlFor="akun-csv">Pilih file CSV akun</label>
+              <div className=${'accounts-file-picker' + (s.accountsCsvBusy ? ' is-disabled' : '')}>
+                <input id="akun-csv" className="accounts-file-input" type="file" accept=".csv,text/csv" disabled=${s.accountsCsvBusy} onChange=${pickFile} aria-describedby="akun-csv-hint" />
+                <span className="accounts-file-btn" aria-hidden="true"><${Icon} name="upload" cls="ic-sm" />Pilih file CSV</span>
+                <span className=${'accounts-file-name' + (s.accountsCsvFileName ? '' : ' is-empty')}>${s.accountsCsvFileName || 'Belum ada file dipilih'}</span>
+              </div>
+              <p id="akun-csv-hint" className="panel-sub" style=${{ marginTop: '6px' }}>Pemisah koma, titik koma, atau tab. Ukuran file maksimal 200 KB. File diperiksa otomatis setelah dipilih.</p>
+            </div>
+            ${s.accountsCsvBusy ? html`<p className="panel-sub" role="status" style=${{ marginTop: '12px' }}>Memeriksa dan menyimpan CSV akun...</p>` : ''}
+            ${s.accountsCsvError ? html`<div className="login-error accounts-feedback" role="alert">
+                <p>${s.accountsCsvError}</p>
+                ${s.accountsCsvErrors && s.accountsCsvErrors.length ? html`<ul className="accounts-errors">${s.accountsCsvErrors.map((msg, i) => html`<li key=${i}>${msg}</li>`)}</ul>` : ''}
+              </div>` : ''}
+            ${s.accountsCsvSuccess ? html`<p className="action-notice action-notice-ok accounts-feedback" role="status">${s.accountsCsvSuccess}</p>` : ''}
+          </section>
+
+          <section className="panel" aria-labelledby="accounts-list-heading">
+            <div className="panel-head">
+              <div><h2 id="accounts-list-heading">Daftar Akun Aktif</h2>
+                <p className="panel-sub" style=${{ marginTop: '4px' }}>${accounts.length} akun demo tersimpan di penyimpanan server prototipe.</p></div>
+            </div>
+            <div className="table-wrap accounts-table-wrap">
+              <table className="rekap accounts-table">
+                <thead><tr><th>Peran</th><th>Nama</th><th>NISN / NIP</th><th>Username</th><th>Password</th></tr></thead>
+                <tbody>
+                  ${rows.map(row => html`<tr key=${row.key}>
+                    <td>${row.info.label}</td>
+                    <td className="name">${row.info.name}${row.info.extra ? html`<span className="accounts-sub">${row.info.extra}</span>` : ''}</td>
+                    <td className="mono" style=${{ fontSize: '12px' }}>${row.info.identity || '-'}</td>
+                    <td className="mono" style=${{ fontSize: '12px' }}>${row.account.username}</td>
+                    <td className="mono" style=${{ fontSize: '12px' }}>${row.account.password}</td>
+                  </tr>`)}
+                </tbody>
+              </table>
+            </div>
+            <ul className="mobile-list accounts-mobile">
+              ${rows.map(row => html`<li key=${row.key}>
+                <div className="mobile-row-top">
+                  <div><p className="mobile-name">${row.info.name}</p>
+                    <p className="mobile-meta">${row.info.label}${row.info.identity ? ' · ' + row.info.identity : ''}${row.info.extra ? ' · ' + row.info.extra : ''}</p></div>
+                </div>
+                <dl className="accounts-creds">
+                  <div><dt>Username</dt><dd className="mono">${row.account.username}</dd></div>
+                  <div><dt>Password</dt><dd className="mono">${row.account.password}</dd></div>
+                </dl>
+              </li>`)}
+            </ul>
+          </section>
+        </div></div>`;
+      }
+
       function exportCsv(rows) {
         const headers = ['Nama Siswa', 'NISN', 'Kelas', 'UID Kartu RFID', 'Waktu Tap (WITA)', 'Status', 'WA Ortu'];
         const safeValue = v => {
@@ -1049,6 +1163,7 @@ export default function App() {
           loginOpen: false,
           loading: true,
           students: cloneInitial(),
+          accounts: createDefaultAccounts(),
           mode: 'ontime',
           jamMasuk: DEFAULT_JADWAL.jamMasuk,
           jamPulang: DEFAULT_JADWAL.jamPulang,
@@ -1083,12 +1198,16 @@ export default function App() {
           simGrade: 'all',
           simSection: 'all',
           loginRole: initSession ? initSession.role : 'admin',
-          loginParentId: initSession && initSession.parentId ? initSession.parentId : PARENT_DEMOS[0].studentId,
-          loginUser: 'admin',
-          loginPass: 'admin123',
+          loginUser: '',
+          loginPass: '',
           loginError: '',
           loginErrorAt: 0,
-          loginBusy: false
+          loginBusy: false,
+          accountsCsvBusy: false,
+          accountsCsvError: '',
+          accountsCsvErrors: [],
+          accountsCsvSuccess: '',
+          accountsCsvFileName: ''
         });
         const patch = p => setS(prev => Object.assign({}, prev, typeof p === 'function' ? p(prev) : p));
 
@@ -1147,9 +1266,14 @@ export default function App() {
             } catch (err) {
               if (!alive) return;
               const local = loadLocalState();
-              patch(Object.assign({}, local || {}, {
+              const fallback = local || {
+                students: cloneInitial(), accounts: createDefaultAccounts(), mode: 'ontime',
+                jamMasuk: DEFAULT_JADWAL.jamMasuk, jamPulang: DEFAULT_JADWAL.jamPulang,
+                soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0
+              };
+              patch(Object.assign({}, fallback, {
                 apiOnline: false, publicStats: null, loading: false,
-                reader: local ? (local.reader || null) : null
+                reader: fallback.reader || null
               }));
             }
           })();
@@ -1162,7 +1286,8 @@ export default function App() {
             session: null, tab: 'beranda', loginOpen: true,
             loginError: message || 'Sesi berakhir atau server dimuat ulang. Silakan masuk kembali.',
             loginErrorAt: Date.now(), actionNotice: '', noteBusy: false, loginBusy: false,
-            scheduleBusy: false, scheduleDraft: null, scheduleError: '', scheduleSuccess: ''
+            scheduleBusy: false, scheduleDraft: null, scheduleError: '', scheduleSuccess: '',
+            accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: ''
           });
           apiRequest('/public').then(pub => patch({ publicStats: pub, apiOnline: true })).catch(() => patch({ apiOnline: false, publicStats: null }));
         };
@@ -1178,7 +1303,10 @@ export default function App() {
 
         const onTab = tab => {
           if (!nav.some(item => item.id === tab)) return;
-          patch({ tab: tab, actionNotice: '', noteSuccess: '', scheduleError: '', scheduleSuccess: '' });
+          patch({
+            tab: tab, actionNotice: '', noteSuccess: '', scheduleError: '', scheduleSuccess: '',
+            accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: ''
+          });
           window.scrollTo({ top: 0, behavior: 'auto' });
         };
 
@@ -1194,23 +1322,18 @@ export default function App() {
 
         const submitLogin = async () => {
           if (s.loginBusy) return;
-          const r = ROLE_META[s.loginRole];
-          if (s.loginUser.trim() !== r.account || s.loginPass !== r.pass) {
-            patch({ loginError: 'Username atau password tidak cocok dengan akun demo ' + r.label + '. Gunakan ' + r.account + ' / ' + r.pass + '.', loginErrorAt: Date.now() });
-            return;
-          }
           const payload = { role: s.loginRole, username: s.loginUser.trim(), password: s.loginPass };
-          if (s.loginRole === 'ortu') payload.parentId = s.loginParentId;
           patch({ loginBusy: true, loginError: '' });
           try {
             const data = await apiRequest('/login', { method: 'POST', body: JSON.stringify(payload) });
-            persistApiSession({ token: data.token, role: data.session.role, parentId: data.session.parentId });
+            persistApiSession(Object.assign({}, data.session, { token: data.token }));
             patch(Object.assign({}, data.state, {
               session: data.session, publicStats: data.public, apiOnline: true,
               tab: defaultTab(data.session.role), loginOpen: false, loginBusy: false,
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
               filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '', actionNotice: '',
-              simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false
+              simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+              accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: ''
             }));
             window.scrollTo({ top: 0, behavior: 'auto' });
           } catch (err) {
@@ -1219,18 +1342,24 @@ export default function App() {
               return;
             }
             const local = loadLocalState();
-            const session = { role: s.loginRole };
-            if (s.loginRole === 'ortu') session.parentId = s.loginParentId;
+            const accounts = local ? local.accounts : createDefaultAccounts();
+            const account = findAccount(accounts, s.loginRole, s.loginUser, s.loginPass);
+            if (!account) {
+              patch({ loginBusy: false, loginError: 'Username atau password tidak cocok untuk peran ' + ROLE_META[s.loginRole].label + '.', loginErrorAt: Date.now() });
+              return;
+            }
+            const session = sessionForAccount(account);
             persistApiSession(Object.assign({ token: 'offline' }, session));
             patch(Object.assign({}, local || {
-              students: cloneInitial(), mode: 'ontime',
+              students: cloneInitial(), accounts, mode: 'ontime',
               jamMasuk: DEFAULT_JADWAL.jamMasuk, jamPulang: DEFAULT_JADWAL.jamPulang,
               soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0
             }, {
-              session, apiOnline: false, publicStats: null, tab: defaultTab(session.role), loginOpen: false, loginBusy: false,
+              accounts, session, apiOnline: false, publicStats: null, tab: defaultTab(session.role), loginOpen: false, loginBusy: false,
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
               filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '',
               simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+              accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
               actionNotice: 'Masuk dalam mode offline: data disimpan sementara di localStorage browser.', actionTone: 'info'
             }));
             window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1244,8 +1373,8 @@ export default function App() {
           persistApiSession(null);
           patch({
             session: null, tab: 'beranda', loginOpen: false, loginRole: 'admin',
-            loginParentId: PARENT_DEMOS[0].studentId, loginUser: ROLE_META.admin.account,
-            loginPass: ROLE_META.admin.pass, loginError: '', loginErrorAt: 0, loginBusy: false,
+            loginUser: '', loginPass: '', loginError: '', loginErrorAt: 0, loginBusy: false,
+            accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
             search: '', filterGrade: 'all', filterStatus: 'all', noteGrade: 'all', openNotes: {},
             simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
             noteError: '', noteSuccess: '', actionNotice: ''
@@ -1426,6 +1555,7 @@ export default function App() {
             noteError: '', noteSuccess: '', flashKey: 0,
             simFilter: 'all', simGrade: 'all', simSection: 'all',
             scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+            accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
             actionNotice: 'Data simulasi dikembalikan ke kondisi awal.', actionTone: 'ok'
           };
           if (s.apiOnline) {
@@ -1441,10 +1571,79 @@ export default function App() {
           }
           try { window.localStorage.removeItem(LOCAL_KEY); } catch (err) {}
           patch(Object.assign({
-            students: cloneInitial(), mode: 'ontime',
+            students: cloneInitial(), accounts: createDefaultAccounts(), mode: 'ontime',
             jamMasuk: DEFAULT_JADWAL.jamMasuk, jamPulang: DEFAULT_JADWAL.jamPulang,
             soundOn: true, reader: null, messages: [], logs: [], seq: 0, noteSeq: 0, publicStats: null
           }, resetUi));
+        };
+
+        const onDownloadAccountsTemplate = () => {
+          if (role !== 'admin') return;
+          const blob = new Blob([accountsToCsv(s.accounts)], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'akun-login-sdn033-' + new Date().toISOString().slice(0, 10) + '.csv';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        };
+
+        const applyLocalAccountsCsv = csvText => {
+          const parsed = parseAccountsCsv(csvText, s.accounts);
+          if (!parsed.ok) {
+            patch({ accountsCsvBusy: false, accountsCsvError: parsed.error, accountsCsvErrors: parsed.errors, accountsCsvSuccess: '' });
+            return;
+          }
+          const accounts = parsed.accounts;
+          persistLocalState(Object.assign({}, s, { accounts }));
+          patch({
+            accounts, accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [],
+            accountsCsvSuccess: parsed.imported + ' akun diperbarui dari CSV (mode offline).'
+          });
+        };
+
+        const onImportAccountsCsv = async file => {
+          if (role !== 'admin' || s.accountsCsvBusy) return;
+          if (!file) {
+            patch({ accountsCsvError: 'Pilih file CSV akun terlebih dahulu.', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '' });
+            return;
+          }
+          if (file.size > 200 * 1024) {
+            patch({ accountsCsvError: 'Ukuran file CSV terlalu besar (maksimal 200 KB).', accountsCsvErrors: ['Pilih file CSV yang lebih kecil.'], accountsCsvSuccess: '', accountsCsvFileName: file.name });
+            return;
+          }
+          patch({ accountsCsvBusy: true, accountsCsvFileName: file.name, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '' });
+          let csvText = '';
+          try {
+            csvText = await file.text();
+          } catch (err) {
+            patch({ accountsCsvBusy: false, accountsCsvError: 'File CSV tidak dapat dibaca.', accountsCsvErrors: ['Coba pilih ulang file CSV.'], accountsCsvSuccess: '' });
+            return;
+          }
+          if (!s.apiOnline) {
+            applyLocalAccountsCsv(csvText);
+            return;
+          }
+          try {
+            const data = await apiRequest('/accounts/import', { method: 'POST', body: JSON.stringify({ csv: csvText }) });
+            patch(Object.assign({}, data.state, {
+              publicStats: data.public, apiOnline: true, accountsCsvBusy: false,
+              accountsCsvError: '', accountsCsvErrors: [],
+              accountsCsvSuccess: data.message || (data.imported + ' akun diperbarui dari CSV.'),
+              actionNotice: ''
+            }));
+          } catch (err) {
+            if (err.status === 401) { handleSessionExpired(err.message); return; }
+            if (!isNetworkError(err)) {
+              const errors = err.data && Array.isArray(err.data.errors) ? err.data.errors : [err.message];
+              patch({ accountsCsvBusy: false, accountsCsvError: err.message, accountsCsvErrors: errors, accountsCsvSuccess: '' });
+              return;
+            }
+            switchOffline('API lokal tidak terhubung. CSV akun diproses dalam mode offline browser.');
+            applyLocalAccountsCsv(csvText);
+          }
         };
 
         const onExportCsv = async () => {
@@ -1591,6 +1790,8 @@ export default function App() {
           content = html`<${Simulator} s=${s} patch=${patch} onTap=${onTap} onToggleSound=${onToggleSound} onMode=${onMode} onScheduleField=${onScheduleField} onSaveSchedule=${onSaveSchedule} onResetSchedule=${onResetSchedule} />`;
         } else if (s.tab === 'sakit') {
           content = html`<${Sakit} s=${s} patch=${patch} onToggleNote=${onToggleNote} onCreateNote=${onCreateNote} />`;
+        } else if (s.tab === 'accounts') {
+          content = html`<${Accounts} s=${s} onDownloadTemplate=${onDownloadAccountsTemplate} onImportCsv=${onImportAccountsCsv} />`;
         } else {
           content = html`<${Anak} s=${s} />`;
         }
