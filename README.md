@@ -46,7 +46,7 @@ Contoh akun bawaan:
 | Orang Tua | Aisyah Putri Ramadhani (Kelas 1) | `0078123456` | `Ramadhani` |
 | Orang Tua | Fathan Mubarak (Kelas 3) | `0078123463` | `Mubarak` |
 
-Password memakai kata terakhir nama; nama satu kata memakai kata tersebut. Ada 6 akun guru contoh dan 15 akun orang tua contoh (satu per siswa). Daftar lengkap akun aktif dapat dilihat dan diunduh sebagai template CSV di menu **Akun Login** setelah masuk sebagai admin.
+Password memakai kata terakhir nama; nama satu kata memakai kata tersebut. Ada 6 akun guru contoh dan 15 akun orang tua contoh (satu per siswa). Daftar lengkap akun aktif dapat dilihat dan diunduh sebagai template CSV di menu **Akun Login** setelah masuk sebagai admin. Di menu tersebut, daftar akun dapat difilter berdasarkan peran; saat peran **Orang Tua** dipilih, tersedia filter kelas anak (Kelas 1 sampai 6) beserta pembagian kelas (misalnya `2A`, `2B`, `2C`).
 
 ### Mengubah akun lewat CSV
 

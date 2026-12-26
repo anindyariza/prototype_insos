@@ -1036,32 +1036,99 @@ import {
 
       function accountDisplayInfo(account) {
         if (account.role === 'admin') {
-          return { label: ROLE_META.admin.label, name: ROLE_META.admin.user, identity: '', extra: 'Akses penuh' };
+          return { label: ROLE_META.admin.label, name: ROLE_META.admin.user, identity: '', extra: 'Akses penuh', grade: null, section: '' };
         }
         if (account.role === 'guru') {
           const teacher = TEACHERS.find(function (t) { return t.id === account.teacherId; });
           return teacher
-            ? { label: ROLE_META.guru.label, name: teacher.name, identity: teacher.nip, extra: 'Kelas ' + teacher.grade }
-            : { label: ROLE_META.guru.label, name: '-', identity: '-', extra: '' };
+            ? { label: ROLE_META.guru.label, name: teacher.name, identity: teacher.nip, extra: 'Kelas ' + teacher.grade, grade: null, section: '' }
+            : { label: ROLE_META.guru.label, name: '-', identity: '-', extra: '', grade: null, section: '' };
         }
         const student = INITIAL_STUDENTS.find(function (st) { return st.id === Number(account.studentId); });
         return student
-          ? { label: ROLE_META.ortu.label, name: student.parent, identity: student.nisn, extra: 'Anak: ' + student.name + ' (Kelas ' + classLabel(student) + ')' }
-          : { label: ROLE_META.ortu.label, name: '-', identity: '-', extra: '' };
+          ? { label: ROLE_META.ortu.label, name: student.parent, identity: student.nisn, extra: 'Anak: ' + student.name + ' (Kelas ' + classLabel(student) + ')', grade: student.grade, section: student.section || '' }
+          : { label: ROLE_META.ortu.label, name: '-', identity: '-', extra: '', grade: null, section: '' };
       }
 
-      function Accounts({ s, onDownloadTemplate, onImportCsv }) {
+      function Accounts({ s, patch, onDownloadTemplate, onImportCsv }) {
         const accounts = s.accounts || [];
-        const rows = accounts.map(function (account) {
+        const roleFilter = s.accountRoleFilter || 'all';
+        const gradeFilter = s.accountGradeFilter || 'all';
+        const sectionFilter = s.accountSectionFilter || 'all';
+        const allRows = accounts.map(function (account) {
           const info = accountDisplayInfo(account);
           return { key: account.role + '-' + (account.teacherId || account.studentId || 'admin'), account, info };
         });
+        const roleCounts = { admin: 0, guru: 0, ortu: 0 };
+        const gradeCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+        const parentRows = [];
+        allRows.forEach(function (row) {
+          if (Object.prototype.hasOwnProperty.call(roleCounts, row.account.role)) roleCounts[row.account.role] += 1;
+          if (row.account.role === 'ortu') {
+            parentRows.push(row);
+            if (row.info.grade) gradeCounts[row.info.grade] = (gradeCounts[row.info.grade] || 0) + 1;
+          }
+        });
+        const parentStudents = parentRows.map(function (row) { return row.info; }).filter(function (info) { return info.grade; });
+        const gradeSections = roleFilter === 'ortu' && gradeFilter !== 'all'
+          ? sectionsForGrade(parentStudents, gradeFilter)
+          : [];
+        const effectiveSection = gradeSections.includes(sectionFilter) ? sectionFilter : 'all';
+        const rows = allRows.filter(function (row) {
+          if (roleFilter !== 'all' && row.account.role !== roleFilter) return false;
+          if (roleFilter === 'ortu' && gradeFilter !== 'all' && String(row.info.grade) !== gradeFilter) return false;
+          if (roleFilter === 'ortu' && gradeFilter !== 'all' && effectiveSection !== 'all' && row.info.section !== effectiveSection) return false;
+          return true;
+        });
+        const roleTabs = [
+          ['all', 'Semua peran', allRows.length],
+          ['admin', ROLE_META.admin.label, roleCounts.admin],
+          ['guru', ROLE_META.guru.label, roleCounts.guru],
+          ['ortu', ROLE_META.ortu.label, roleCounts.ortu]
+        ];
+        const gradeTabs = [['all', 'Semua kelas', roleCounts.ortu]].concat([1, 2, 3, 4, 5, 6].map(function (g) {
+          return [String(g), 'Kelas ' + g, gradeCounts[g] || 0];
+        }));
+        const hasFilter = roleFilter !== 'all' || gradeFilter !== 'all' || effectiveSection !== 'all';
+        const setRoleFilter = value => patch({ accountRoleFilter: value, accountGradeFilter: 'all', accountSectionFilter: 'all' });
+        const setGradeFilter = value => patch({ accountGradeFilter: value, accountSectionFilter: 'all' });
+        const clearFilters = () => patch({ accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all' });
         const pickFile = e => {
           const input = e.target;
           const file = input.files && input.files[0];
           if (file) onImportCsv(file);
           input.value = '';
         };
+
+        const accountsBody = rows.length ? html`
+          <div className="table-wrap">
+            <table className="rekap accounts-table">
+              <thead><tr><th>Peran</th><th>Nama</th><th>NISN / NIP</th><th>Username</th><th>Password</th></tr></thead>
+              <tbody>
+                ${rows.map(row => html`<tr key=${row.key}>
+                  <td>${row.info.label}</td>
+                  <td className="name">${row.info.name}${row.info.extra ? html`<span className="accounts-sub">${row.info.extra}</span>` : ''}</td>
+                  <td className="mono" style=${{ fontSize: '12px' }}>${row.info.identity || '-'}</td>
+                  <td className="mono" style=${{ fontSize: '12px' }}>${row.account.username}</td>
+                  <td className="mono" style=${{ fontSize: '12px' }}>${row.account.password}</td>
+                </tr>`)}
+              </tbody>
+            </table>
+          </div>
+          <ul className="mobile-list accounts-mobile">
+            ${rows.map(row => html`<li key=${row.key}>
+              <div className="mobile-row-top">
+                <div><p className="mobile-name">${row.info.name}</p>
+                  <p className="mobile-meta">${row.info.label}${row.info.identity ? ' · ' + row.info.identity : ''}${row.info.extra ? ' · ' + row.info.extra : ''}</p></div>
+              </div>
+              <dl className="accounts-creds">
+                <div><dt>Username</dt><dd className="mono">${row.account.username}</dd></div>
+                <div><dt>Password</dt><dd className="mono">${row.account.password}</dd></div>
+              </dl>
+            </li>`)}
+          </ul>` : html`<div className="empty-state"><${Icon} name="search" /><strong>Tidak ada akun pada filter ini</strong>
+            <p>Pilih peran, kelas, atau pembagian kelas lain, atau tampilkan semua akun aktif.</p>
+            <button type="button" className="btn btn-outline btn-sm" style=${{ marginTop: '12px' }} onClick=${clearFilters}>Tampilkan semua</button></div>`;
 
         return html`<div className="wrap"><div className="view">
           <div className="view-head">
@@ -1100,34 +1167,40 @@ import {
           <section className="panel" aria-labelledby="accounts-list-heading">
             <div className="panel-head">
               <div><h2 id="accounts-list-heading">Daftar Akun Aktif</h2>
-                <p className="panel-sub" style=${{ marginTop: '4px' }}>${accounts.length} akun demo tersimpan di penyimpanan server prototipe.</p></div>
+                <p className="panel-sub" style=${{ marginTop: '4px' }} aria-live="polite">${hasFilter
+                  ? 'Menampilkan ' + rows.length + ' dari ' + accounts.length + ' akun demo tersimpan di penyimpanan server prototipe.'
+                  : accounts.length + ' akun demo tersimpan di penyimpanan server prototipe.'}</p></div>
+              ${hasFilter ? html`<button type="button" className="btn btn-outline btn-sm" onClick=${clearFilters}>Hapus filter</button>` : ''}
             </div>
-            <div className="table-wrap accounts-table-wrap">
-              <table className="rekap accounts-table">
-                <thead><tr><th>Peran</th><th>Nama</th><th>NISN / NIP</th><th>Username</th><th>Password</th></tr></thead>
-                <tbody>
-                  ${rows.map(row => html`<tr key=${row.key}>
-                    <td>${row.info.label}</td>
-                    <td className="name">${row.info.name}${row.info.extra ? html`<span className="accounts-sub">${row.info.extra}</span>` : ''}</td>
-                    <td className="mono" style=${{ fontSize: '12px' }}>${row.info.identity || '-'}</td>
-                    <td className="mono" style=${{ fontSize: '12px' }}>${row.account.username}</td>
-                    <td className="mono" style=${{ fontSize: '12px' }}>${row.account.password}</td>
-                  </tr>`)}
-                </tbody>
-              </table>
-            </div>
-            <ul className="mobile-list accounts-mobile">
-              ${rows.map(row => html`<li key=${row.key}>
-                <div className="mobile-row-top">
-                  <div><p className="mobile-name">${row.info.name}</p>
-                    <p className="mobile-meta">${row.info.label}${row.info.identity ? ' · ' + row.info.identity : ''}${row.info.extra ? ' · ' + row.info.extra : ''}</p></div>
+            <div className="accounts-filters">
+              <div className="accounts-filter-group">
+                <span id="akun-peran-label" className="accounts-filter-label">Filter peran</span>
+                <div className="grade-tabs" role="group" aria-labelledby="akun-peran-label">
+                  ${roleTabs.map(tab => html`<button key=${tab[0]} type="button" className="grade-tab" aria-pressed=${String(roleFilter === tab[0])} onClick=${() => setRoleFilter(tab[0])}>
+                    <span>${tab[1]}</span><span className="grade-tab-count tabular">${tab[2]}</span>
+                  </button>`)}
                 </div>
-                <dl className="accounts-creds">
-                  <div><dt>Username</dt><dd className="mono">${row.account.username}</dd></div>
-                  <div><dt>Password</dt><dd className="mono">${row.account.password}</dd></div>
-                </dl>
-              </li>`)}
-            </ul>
+              </div>
+              ${roleFilter === 'ortu' ? html`<div className="accounts-filter-group accounts-filter-divider">
+                <span id="akun-kelas-label" className="accounts-filter-label">Kelas anak</span>
+                <div className="grade-tabs" role="group" aria-labelledby="akun-kelas-label">
+                  ${gradeTabs.map(tab => html`<button key=${tab[0]} type="button" className="grade-tab" aria-pressed=${String(gradeFilter === tab[0])} onClick=${() => setGradeFilter(tab[0])}>
+                    <span>${tab[1]}</span><span className="grade-tab-count tabular">${tab[2]}</span>
+                  </button>`)}
+                </div>
+                ${gradeFilter !== 'all' && gradeSections.length > 0 ? html`<div className="section-strip">
+                  <span className="section-strip-label" id="akun-rombel-label">Pembagian kelas ${gradeFilter}:</span>
+                  <div className="section-strip-btns" role="group" aria-labelledby="akun-rombel-label">
+                    <button type="button" className="chip-btn chip-btn-sub" aria-pressed=${String(effectiveSection === 'all')} onClick=${() => patch({ accountSectionFilter: 'all' })}>Semua (${gradeCounts[Number(gradeFilter)] || 0})</button>
+                    ${gradeSections.map(sec => {
+                      const secCount = parentStudents.filter(st => String(st.grade) === gradeFilter && st.section === sec).length;
+                      return html`<button key=${sec} type="button" className="chip-btn chip-btn-sub" aria-pressed=${String(effectiveSection === sec)} onClick=${() => patch({ accountSectionFilter: sec })}>${gradeFilter}${sec} (${secCount})</button>`;
+                    })}
+                  </div>
+                </div>` : html`<p className="sim-filter-helper">Pilih salah satu kelas (1 sampai 6) untuk memfilter pembagian kelas seperti 2A, 2B, atau 2C.</p>`}
+              </div>` : ''}
+            </div>
+            ${accountsBody}
           </section>
         </div></div>`;
       }
@@ -1164,6 +1237,9 @@ export default function App() {
           loading: true,
           students: cloneInitial(),
           accounts: createDefaultAccounts(),
+          accountRoleFilter: 'all',
+          accountGradeFilter: 'all',
+          accountSectionFilter: 'all',
           mode: 'ontime',
           jamMasuk: DEFAULT_JADWAL.jamMasuk,
           jamPulang: DEFAULT_JADWAL.jamPulang,
@@ -1287,6 +1363,7 @@ export default function App() {
             loginError: message || 'Sesi berakhir atau server dimuat ulang. Silakan masuk kembali.',
             loginErrorAt: Date.now(), actionNotice: '', noteBusy: false, loginBusy: false,
             scheduleBusy: false, scheduleDraft: null, scheduleError: '', scheduleSuccess: '',
+            accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all',
             accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: ''
           });
           apiRequest('/public').then(pub => patch({ publicStats: pub, apiOnline: true })).catch(() => patch({ apiOnline: false, publicStats: null }));
@@ -1333,6 +1410,7 @@ export default function App() {
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
               filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '', actionNotice: '',
               simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+              accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all',
               accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: ''
             }));
             window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1359,6 +1437,7 @@ export default function App() {
               loginError: '', loginErrorAt: 0, search: '', filterGrade: 'all',
               filterStatus: 'all', noteGrade: 'all', openNotes: {}, noteError: '', noteSuccess: '',
               simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+              accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all',
               accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
               actionNotice: 'Masuk dalam mode offline: data disimpan sementara di localStorage browser.', actionTone: 'info'
             }));
@@ -1374,6 +1453,7 @@ export default function App() {
           patch({
             session: null, tab: 'beranda', loginOpen: false, loginRole: 'admin',
             loginUser: '', loginPass: '', loginError: '', loginErrorAt: 0, loginBusy: false,
+            accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all',
             accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
             search: '', filterGrade: 'all', filterStatus: 'all', noteGrade: 'all', openNotes: {},
             simFilter: 'all', simGrade: 'all', simSection: 'all', scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
@@ -1555,6 +1635,7 @@ export default function App() {
             noteError: '', noteSuccess: '', flashKey: 0,
             simFilter: 'all', simGrade: 'all', simSection: 'all',
             scheduleDraft: null, scheduleError: '', scheduleSuccess: '', scheduleBusy: false,
+            accountRoleFilter: 'all', accountGradeFilter: 'all', accountSectionFilter: 'all',
             accountsCsvBusy: false, accountsCsvError: '', accountsCsvErrors: [], accountsCsvSuccess: '', accountsCsvFileName: '',
             actionNotice: 'Data simulasi dikembalikan ke kondisi awal.', actionTone: 'ok'
           };
@@ -1791,7 +1872,7 @@ export default function App() {
         } else if (s.tab === 'sakit') {
           content = html`<${Sakit} s=${s} patch=${patch} onToggleNote=${onToggleNote} onCreateNote=${onCreateNote} />`;
         } else if (s.tab === 'accounts') {
-          content = html`<${Accounts} s=${s} onDownloadTemplate=${onDownloadAccountsTemplate} onImportCsv=${onImportAccountsCsv} />`;
+          content = html`<${Accounts} s=${s} patch=${patch} onDownloadTemplate=${onDownloadAccountsTemplate} onImportCsv=${onImportAccountsCsv} />`;
         } else {
           content = html`<${Anak} s=${s} />`;
         }
